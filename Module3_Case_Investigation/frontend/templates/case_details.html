@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+
+{% block title %}Case Details | FraudShieldMY{% endblock %}
+
+{% block page_heading %}Case Details{% endblock %}
+
+{% block content %}
+
+<div class="page-intro">
+    <div>
+        <h2>Fraud Case Details</h2>
+        <p>View case information, assigned investigator and case status.</p>
+    </div>
+
+    <a href="/cases" class="btn btn-secondary">
+        <i data-lucide="arrow-left"></i>
+        Back to Cases
+    </a>
+</div>
+
+<!-- CASE INFORMATION -->
+
+<div class="details-grid">
+
+    <div class="content-card">
+
+        <div class="card-heading">
+            <h3>
+                <i data-lucide="folder-open"></i>
+                Case Information
+            </h3>
+
+            <span class="status-badge">
+                {{ case.STATUS | default('Open', true) }}
+            </span>
+        </div>
+
+        <div class="details-list">
+
+            <div class="detail-item">
+                <label>Case ID</label>
+                <p>{{ case.CASE_ID | default('Not available', true) }}</p>
+            </div>
+
+            <div class="detail-item">
+                <label>Case Title</label>
+                <p>{{ case.CASE_TITLE | default('Not available', true) }}</p>
+            </div>
+
+            <div class="detail-item">
+                <label>Related Report ID</label>
+                <p>{{ case.REPORT_ID | default('Not available', true) }}</p>
+            </div>
+
+            <div class="detail-item">
+                <label>Date Opened</label>
+                <p>{{ case.DATE_OPENED | default('Not available', true) }}</p>
+            </div>
+
+            <div class="detail-item">
+                <label>Case Priority</label>
+                <p>{{ case.PRIORITY | default('Normal', true) }}</p>
+            </div>
+
+            <div class="detail-item">
+                <label>Last Updated</label>
+                <p>{{ case.LAST_UPDATED | default('Not available', true) }}</p>
+            </div>
+
+        </div>
+
+        <div class="description-section">
+            <label>Case Description</label>
+            <p>
+                {{ case.DESCRIPTION | default('No case description provided.', true) }}
+            </p>
+        </div>
+
+    </div>
+
+    <!-- INVESTIGATOR INFORMATION -->
+
+    <div class="content-card">
+
+        <div class="card-heading">
+            <h3>
+                <i data-lucide="user-round"></i>
+                Investigator Information
+            </h3>
+        </div>
+
+        <div class="details-list">
+
+            <div class="detail-item">
+                <label>Investigator Name</label>
+                <p>{{ case.INVESTIGATOR | default('Not assigned', true) }}</p>
+            </div>
+
+            <div class="detail-item">
+                <label>Investigator ID</label>
+                <p>{{ case.INVESTIGATOR_ID | default('Not available', true) }}</p>
+            </div>
+
+            <div class="detail-item">
+                <label>Department</label>
+                <p>{{ case.DEPARTMENT | default('Not available', true) }}</p>
+            </div>
+
+            <div class="detail-item">
+                <label>Assignment Date</label>
+                <p>{{ case.ASSIGNMENT_DATE | default('Not assigned', true) }}</p>
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- CASE PROGRESS -->
+
+    <div class="content-card">
+
+        <div class="card-heading">
+            <h3>
+                <i data-lucide="clipboard-check"></i>
+                Investigation Progress
+            </h3>
+        </div>
+
+        <div class="progress-information">
+
+            <div class="detail-item">
+                <label>Current Progress</label>
+                <p>{{ case.PROGRESS | default('Not started', true) }}</p>
+            </div>
+
+            <div class="detail-item">
+                <label>Latest Investigation Update</label>
+                <p>
+                    {{ case.LATEST_UPDATE | default('No updates available.', true) }}
+                </p>
+            </div>
+
+        </div>
+
+        <a href="/investigation-progress" class="btn btn-primary">
+            <i data-lucide="clipboard-list"></i>
+            View Investigation Progress
+        </a>
+
+    </div>
+
+</div>
+
+{% endblock %}

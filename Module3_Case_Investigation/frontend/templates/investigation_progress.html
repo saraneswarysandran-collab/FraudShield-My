@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+
+{% block title %}Investigation Progress | FraudShieldMY{% endblock %}
+
+{% block page_heading %}Investigation Progress{% endblock %}
+
+{% block content %}
+
+<div class="page-intro">
+    <div>
+        <h2>Investigation Tracking</h2>
+        <p>Monitor investigation activities, updates and case progress.</p>
+    </div>
+
+    <a href="/cases" class="btn btn-secondary">
+        <i data-lucide="arrow-left"></i>
+        Back to Cases
+    </a>
+</div>
+
+<!-- PROGRESS STATISTICS -->
+
+<div class="stats-grid">
+
+    <div class="stat-card">
+        <p>Total Activities</p>
+        <h2>{{ total_activities | default(86, true) }}</h2>
+        <small>Recorded investigation activities</small>
+        <div class="stat-icon blue">
+            <i data-lucide="clipboard-list"></i>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <p>In Progress</p>
+        <h2>{{ ongoing_activities | default(24, true) }}</h2>
+        <small>Activities currently ongoing</small>
+        <div class="stat-icon orange">
+            <i data-lucide="clock"></i>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <p>Completed</p>
+        <h2>{{ completed_activities | default(52, true) }}</h2>
+        <small>Completed activities</small>
+        <div class="stat-icon green">
+            <i data-lucide="check-circle"></i>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <p>Pending</p>
+        <h2>{{ pending_activities | default(10, true) }}</h2>
+        <small>Awaiting action</small>
+        <div class="stat-icon purple">
+            <i data-lucide="alert-circle"></i>
+        </div>
+    </div>
+
+</div>
+
+<!-- INVESTIGATION ACTIVITY TABLE -->
+
+<div class="card reports-card">
+
+    <div class="section-heading">
+        <div>
+            <h2>Investigation Activity Records</h2>
+            <p class="card-description">
+                View recorded actions and updates for each fraud case.
+            </p>
+        </div>
+    </div>
+
+    <div class="report-toolbar">
+
+        <div class="search-box">
+            <i data-lucide="search"></i>
+            <input
+                type="text"
+                id="activitySearch"
+                placeholder="Search case ID or activity..."
+            >
+        </div>
+
+        <select id="activityStatusFilter" class="form-control status-filter">
+            <option value="">All Statuses</option>
+            <option value="Pending">Pending</option>
+            <option value="In Progress">In Progress</option>
+            <option value="Completed">Completed</option>
+        </select>
+
+    </div>
+
+    <div class="table-container">
+
+        <table id="activitiesTable">
+
+            <thead>
+                <tr>
+                    <th>ACTIVITY ID</th>
+                    <th>CASE ID</th>
+                    <th>ACTIVITY DESCRIPTION</th>
+                    <th>INVESTIGATOR</th>
+                    <th>ACTIVITY DATE</th>
+                    <th>STATUS</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                {% for activity in activities | default([], true) %}
+
+                <tr>
+                    <td>
+                        <strong>{{ activity.ACTIVITY_ID }}</strong>
+                    </td>
+
+                    <td>{{ activity.CASE_ID }}</td>
+
+                    <td>{{ activity.ACTIVITY_DESCRIPTION }}</td>
+
+                    <td>
+                        {{ activity.INVESTIGATOR | default('Unassigned', true) }}
+                    </td>
+
+                    <td>{{ activity.ACTIVITY_DATE }}</td>
+
+                    <td>
+                        <span class="status-badge">
+                            {{ activity.STATUS }}
+                        </span>
+                    </td>
+                </tr>
+
+                {% else %}
+
+                <tr>
+                    <td colspan="6" class="empty-state">
+                        <i data-lucide="clipboard-list"></i>
+                        <p>No investigation activities recorded yet.</p>
+                    </td>
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+    <div class="table-footer">
+        Showing available investigation activities.
+    </div>
+
+</div>
+
+{% endblock %}

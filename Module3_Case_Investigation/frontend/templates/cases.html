@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+
+{% block title %}Fraud Cases | FraudShieldMY{% endblock %}
+
+{% block page_heading %}Fraud Cases{% endblock %}
+
+{% block content %}
+
+<div class="page-intro">
+    <div>
+        <h2>Case Management</h2>
+        <p>Monitor, review and manage reported fraud cases.</p>
+    </div>
+</div>
+
+<!-- CASE STATISTICS -->
+
+<div class="stats-grid">
+
+
+<div class="stat-card">
+    <p>Total Cases</p>
+    <h2>{{ total_cases | default(128, true) }}</h2>
+    <small>All registered cases</small>
+    <div class="stat-icon blue">
+        <i data-lucide="folder"></i>
+    </div>
+</div>
+
+<div class="stat-card">
+    <p>Open Cases</p>
+    <h2>{{ open_cases | default(36, true) }}</h2>
+    <small>Awaiting investigation</small>
+    <div class="stat-icon orange">
+        <i data-lucide="clock"></i>
+    </div>
+</div>
+
+<div class="stat-card">
+    <p>Under Investigation</p>
+    <h2>{{ investigating_cases | default(54, true) }}</h2>
+    <small>Currently being investigated</small>
+    <div class="stat-icon purple">
+        <i data-lucide="search"></i>
+    </div>
+</div>
+
+<div class="stat-card">
+    <p>Closed Cases</p>
+    <h2>{{ closed_cases | default(38, true) }}</h2>
+    <small>Investigation completed</small>
+    <div class="stat-icon green">
+        <i data-lucide="check-circle"></i>
+    </div>
+</div>
+
+
+</div>
+
+<!-- CASE TABLE -->
+
+<div class="card reports-card">
+
+
+<div class="section-heading">
+    <div>
+        <h2>All Fraud Cases</h2>
+        <p class="card-description">
+            Review case information and investigation status.
+        </p>
+    </div>
+</div>
+
+<div class="report-toolbar">
+
+    <div class="search-box">
+        <i data-lucide="search"></i>
+        <input
+            type="text"
+            id="caseSearch"
+            placeholder="Search case ID or case title..."
+        >
+    </div>
+
+    <select id="caseStatusFilter" class="form-control status-filter">
+        <option value="">All Statuses</option>
+        <option value="Open">Open</option>
+        <option value="Under Investigation">Under Investigation</option>
+        <option value="Closed">Closed</option>
+    </select>
+
+</div>
+
+<div class="table-container">
+
+    <table id="casesTable">
+
+        <thead>
+            <tr>
+                <th>CASE ID</th>
+                <th>CASE TITLE</th>
+                <th>RELATED REPORT</th>
+                <th>DATE OPENED</th>
+                <th>INVESTIGATOR</th>
+                <th>STATUS</th>
+                <th>ACTION</th>
+            </tr>
+        </thead>
+
+        <tbody>
+
+            {% for case in cases | default([], true) %}
+
+            <tr>
+                <td><strong>{{ case.CASE_ID }}</strong></td>
+
+                <td>{{ case.CASE_TITLE }}</td>
+
+                <td>{{ case.REPORT_ID }}</td>
+
+                <td>{{ case.DATE_OPENED }}</td>
+
+                <td>{{ case.INVESTIGATOR | default('Unassigned', true) }}</td>
+
+                <td>
+                    <span class="status-badge">
+                        {{ case.STATUS }}
+                    </span>
+                </td>
+
+                <td>
+                    <a
+                        href="/cases/{{ case.CASE_ID }}"
+                        class="action-link"
+                    >
+                        View Details
+                    </a>
+                </td>
+            </tr>
+
+            {% else %}
+
+            <tr>
+                <td colspan="7" class="empty-state">
+                    <i data-lucide="folder-open"></i>
+                    <p>No fraud cases available.</p>
+                </td>
+            </tr>
+
+            {% endfor %}
+
+        </tbody>
+
+    </table>
+
+</div>
+
+<div class="table-footer">
+    Showing available fraud cases.
+</div>
+
+
+</div>
+
+{% endblock %}
