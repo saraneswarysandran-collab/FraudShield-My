@@ -24,7 +24,7 @@
 
     <div class="stat-card">
         <p>Total Activities</p>
-        <h2>{{ total_activities | default(86, true) }}</h2>
+        <h2>{{ total_activities }}</h2>
         <small>Recorded investigation activities</small>
         <div class="stat-icon blue">
             <i data-lucide="clipboard-list"></i>
@@ -33,7 +33,7 @@
 
     <div class="stat-card">
         <p>In Progress</p>
-        <h2>{{ ongoing_activities | default(24, true) }}</h2>
+        <h2>{{ ongoing_activities }}</h2>
         <small>Activities currently ongoing</small>
         <div class="stat-icon orange">
             <i data-lucide="clock"></i>
@@ -42,7 +42,7 @@
 
     <div class="stat-card">
         <p>Completed</p>
-        <h2>{{ completed_activities | default(52, true) }}</h2>
+        <h2>{{ completed_activities }}</h2>
         <small>Completed activities</small>
         <div class="stat-icon green">
             <i data-lucide="check-circle"></i>
@@ -51,7 +51,7 @@
 
     <div class="stat-card">
         <p>Pending</p>
-        <h2>{{ pending_activities | default(10, true) }}</h2>
+        <h2>{{ pending_activities }}</h2>
         <small>Awaiting action</small>
         <div class="stat-icon purple">
             <i data-lucide="alert-circle"></i>

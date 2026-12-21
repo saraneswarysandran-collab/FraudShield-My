@@ -3,6 +3,8 @@ from pathlib import Path
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from backend.routers.investigations import router as investigations_router
+from backend.services import investigations_service as service
 
 # =====================================
 # PROJECT CONFIGURATION
@@ -14,6 +16,8 @@ app = FastAPI(
     title="FraudShieldMY - Case Management Module",
     description="Module 3: Case and Investigation Management"
 )
+
+app.include_router(investigations_router)
 
 app.mount(
     "/static",
@@ -136,45 +140,77 @@ async def home():
 @app.get("/cases")
 async def cases(request: Request):
 
+    try:
+        db_cases = service.get_all_cases()
+
+        cases = []
+
+        for case in db_cases:
+            cases.append({
+                "CASE_ID": case.get("CaseID"),
+                "CASE_TITLE": case.get("caseTitle"),
+                "REPORT_ID": case.get("ReportID"),
+                "DATE_OPENED": str(case.get("investigationStartDate") or "-"),
+                "INVESTIGATOR": case.get("investigatorName") or "Unassigned",
+                "STATUS": case.get("caseStatus") or "Unknown"
+            })
+
+        return templates.TemplateResponse(
+            request=request,
+            name="cases.html",
+            context={
+                "cases": cases,
+                "total_cases": len(cases),
+                "open_cases": sum(1 for c in cases if c["STATUS"] == "Open"),
+                "investigating_cases": sum(
+                    1 for c in cases
+                    if c["STATUS"] == "Under Investigation"
+                ),
+                "closed_cases": sum(1 for c in cases if c["STATUS"] == "Closed")
+            }
+        )
+
+    except Exception as error:
+        print("ERROR IN /cases:", repr(error))
+        raise
+
+# =====================================
+# CREATE NEW CASE PAGE
+# =====================================
+
+@app.get("/cases/new")
+async def new_case(request: Request):
+
     return templates.TemplateResponse(
         request=request,
-        name="cases.html",
+        name="new_case.html",
         context={
-            "cases": sample_cases,
-            "total_cases": len(sample_cases),
-            "open_cases": sum(
-                1 for case in sample_cases
-                if case["STATUS"] == "Open"
-            ),
-            "investigating_cases": sum(
-                1 for case in sample_cases
-                if case["STATUS"] == "Under Investigation"
-            ),
-            "closed_cases": sum(
-                1 for case in sample_cases
-                if case["STATUS"] == "Closed"
-            )
+            "request": request
         }
     )
-
 
 # =====================================
 # CASE DETAILS PAGE
 # =====================================
 
 @app.get("/cases/{case_id}")
-async def case_details(request: Request, case_id: str):
+async def case_details(request: Request, case_id: int):
 
-    case = next(
-        (
-            item for item in sample_cases
-            if item["CASE_ID"] == case_id
-        ),
-        None
-    )
+    db_case = service.get_case_by_id(case_id)
 
-    if case is None:
+    if db_case is None:
         return {"error": "Case not found"}
+
+    case = {
+        **db_case,
+        "CASE_ID": db_case["CaseID"],
+        "CASE_TITLE": db_case["caseTitle"],
+        "REPORT_ID": db_case["ReportID"],
+        "DATE_OPENED": db_case["investigationStartDate"],
+        "INVESTIGATOR": db_case["investigatorName"],
+        "STATUS": db_case["caseStatus"],
+        "DESCRIPTION": db_case["caseDescription"]
+    }
 
     return templates.TemplateResponse(
         request=request,
@@ -184,7 +220,6 @@ async def case_details(request: Request, case_id: str):
         }
     )
 
-
 # =====================================
 # INVESTIGATION PROGRESS PAGE
 # =====================================
@@ -192,23 +227,44 @@ async def case_details(request: Request, case_id: str):
 @app.get("/investigation-progress")
 async def investigation_progress(request: Request):
 
+    db_progress = service.get_all_progress()
+
+    activities = []
+
+    for item in db_progress:
+        activity_date = item.get("progressDate")
+
+        if activity_date:
+            activity_date = activity_date.strftime("%d/%m/%Y")
+        else:
+            activity_date = "-"
+
+        activities.append({
+            "ACTIVITY_ID": item.get("ProgressID"),
+            "CASE_ID": item.get("CaseID"),
+            "ACTIVITY_DESCRIPTION": item.get("progressDescription"),
+            "INVESTIGATOR": item.get("investigatorName") or "Unassigned",
+            "ACTIVITY_DATE": activity_date,
+            "STATUS": item.get("progressStatus")
+        })
+
     return templates.TemplateResponse(
         request=request,
         name="investigation_progress.html",
         context={
-            "activities": sample_activities,
-            "total_activities": len(sample_activities),
+            "activities": activities,
+            "total_activities": len(activities),
             "ongoing_activities": sum(
-                1 for activity in sample_activities
-                if activity["STATUS"] == "In Progress"
+                1 for a in activities
+                if a["STATUS"] == "In Progress"
             ),
             "completed_activities": sum(
-                1 for activity in sample_activities
-                if activity["STATUS"] == "Completed"
+                1 for a in activities
+                if a["STATUS"] == "Completed"
             ),
             "pending_activities": sum(
-                1 for activity in sample_activities
-                if activity["STATUS"] == "Pending"
+                1 for a in activities
+                if a["STATUS"] == "Pending"
             )
         }
     )

@@ -20,7 +20,7 @@
 
 <div class="stat-card">
     <p>Total Cases</p>
-    <h2>{{ total_cases | default(128, true) }}</h2>
+    <h2>{{ total_cases }}</h2>
     <small>All registered cases</small>
     <div class="stat-icon blue">
         <i data-lucide="folder"></i>
@@ -29,7 +29,7 @@
 
 <div class="stat-card">
     <p>Open Cases</p>
-    <h2>{{ open_cases | default(36, true) }}</h2>
+    <h2>{{ open_cases }}</h2>
     <small>Awaiting investigation</small>
     <div class="stat-icon orange">
         <i data-lucide="clock"></i>
@@ -38,7 +38,7 @@
 
 <div class="stat-card">
     <p>Under Investigation</p>
-    <h2>{{ investigating_cases | default(54, true) }}</h2>
+    <h2>{{ investigating_cases }}</h2>
     <small>Currently being investigated</small>
     <div class="stat-icon purple">
         <i data-lucide="search"></i>
@@ -47,7 +47,7 @@
 
 <div class="stat-card">
     <p>Closed Cases</p>
-    <h2>{{ closed_cases | default(38, true) }}</h2>
+    <h2>{{ closed_cases }}</h2>
     <small>Investigation completed</small>
     <div class="stat-icon green">
         <i data-lucide="check-circle"></i>
@@ -69,6 +69,11 @@
             Review case information and investigation status.
         </p>
     </div>
+
+    <a href="/cases/new" class="btn btn-primary">
+        <i data-lucide="plus"></i>
+        Create New Case
+    </a>
 </div>
 
 <div class="report-toolbar">
