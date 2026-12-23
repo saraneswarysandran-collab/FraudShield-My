@@ -1,0 +1,223 @@
+{% extends "base.html" %}
+
+{% block title %}Fraud Analytics | FraudShieldMY{% endblock %}
+
+{% block page_heading %}Fraud Analytics Dashboard{% endblock %}
+
+{% block content %}
+
+<div class="welcome-section">
+    <div>
+        <h2>Fraud Analytics Overview</h2>
+        <p>Monitor reported fraud activities and identify common scam patterns.</p>
+    </div>
+
+    <div class="date-label">
+        <i data-lucide="calendar-days"></i>
+        <span>Analytics Overview</span>
+    </div>
+</div>
+
+<div class="stats-grid">
+
+    <div class="stat-card">
+        <div class="stat-icon purple">
+            <i data-lucide="file-warning"></i>
+        </div>
+        <div class="stat-info">
+            <p>Total Fraud Reports</p>
+            <h2>{{ total_reports }}</h2>
+            <small>All recorded reports</small>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon orange">
+            <i data-lucide="clock"></i>
+        </div>
+        <div class="stat-info">
+            <p>Pending Reports</p>
+            <h2>{{ pending_reports }}</h2>
+            <small>Awaiting review</small>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon green">
+            <i data-lucide="check-circle"></i>
+        </div>
+        <div class="stat-info">
+            <p>Verified Reports</p>
+            <h2>{{ verified_reports }}</h2>
+            <small>Successfully verified</small>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon blue">
+            <i data-lucide="trending-up"></i>
+        </div>
+        <div class="stat-info">
+            <p>Most Reported Scam</p>
+            <h2 class="text-stat">{{ most_reported_scam }}</h2>
+            <small>Based on recorded fraud reports</small>
+        </div>
+    </div>
+
+</div>
+
+<div class="analytics-grid">
+
+    <div class="content-card chart-card">
+        <div class="card-heading">
+            <div>
+                <h3>Fraud Reports by Category</h3>
+                <p>Number of reports for each scam category</p>
+            </div>
+            <i data-lucide="chart-column"></i>
+        </div>
+
+        <div class="chart-container">
+            <canvas id="categoryChart"></canvas>
+        </div>
+    </div>
+
+    <div class="content-card chart-card">
+        <div class="card-heading">
+            <div>
+                <h3>Report Status</h3>
+                <p>Distribution of report statuses</p>
+            </div>
+            <i data-lucide="chart-pie"></i>
+        </div>
+
+        <div class="chart-container">
+            <canvas id="statusChart"></canvas>
+        </div>
+    </div>
+
+</div>
+
+<div class="content-card">
+
+    <div class="card-heading">
+        <div>
+            <h3>Recent Fraud Reports</h3>
+            <p>Latest reports included in the analytics overview</p>
+        </div>
+
+        <a href="/fraud-analysis" class="text-link">
+            View Analysis
+        </a>
+    </div>
+
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>Report ID</th>
+                    <th>Scam Category</th>
+                    <th>Incident Date</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for report in recent_reports %}
+                <tr>
+                    <td>{{ report.report_id }}</td>
+                    <td>{{ report.category }}</td>
+                    <td>{{ report.date_reported }}</td>
+                    <td>
+                        <span class="status-badge {{ report.status_class }}">
+                            {{ report.status }}
+                        </span>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="4" class="empty-state">
+                        No reports available.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+</div>
+
+<!-- Chart.js Library -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+const categoryLabels = {{ category_labels | tojson }};
+const categoryValues = {{ category_values | tojson }};
+const statusLabels = {{ status_labels | tojson }};
+const statusValues = {{ status_values | tojson }};
+
+    // Bar chart: Fraud Reports by Category
+    new Chart(document.getElementById("categoryChart"), {
+        type: "bar",
+
+        data: {
+            labels: categoryLabels,
+
+            datasets: [{
+                label: "Number of Reports",
+                data: categoryValues,
+                borderWidth: 1,
+                borderRadius: 6
+            }]
+        },
+
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+
+            plugins: {
+                legend: {
+                    display: false
+                }
+            },
+
+            scales: {
+                y: {
+                    beginAtZero: true,
+
+                    ticks: {
+                        precision: 0
+                    }
+                }
+            }
+        }
+    });
+
+    // Doughnut chart: Report Status
+    new Chart(document.getElementById("statusChart"), {
+        type: "doughnut",
+
+        data: {
+            labels: statusLabels,
+
+            datasets: [{
+                data: statusValues,
+                borderWidth: 2
+            }]
+        },
+
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+
+            plugins: {
+                legend: {
+                    position: "bottom"
+                }
+            }
+        }
+    });
+</script>
+
+{% endblock %}
+

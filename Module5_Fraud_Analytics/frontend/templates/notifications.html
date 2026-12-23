@@ -1,0 +1,205 @@
+{% extends "base.html" %}
+
+{% block title %}Alert Management | FraudShieldMY{% endblock %}
+
+{% block page_heading %}Alert Management{% endblock %}
+
+{% block content %}
+
+<div class="welcome-section">
+    <div>
+        <h2>Fraud Alert Management</h2>
+        <p>Monitor suspicious activities and manage fraud-related alerts.</p>
+    </div>
+</div>
+
+<div class="stats-grid">
+
+    <div class="stat-card">
+        <div class="stat-icon purple">
+            <i data-lucide="bell"></i>
+        </div>
+        <div class="stat-info">
+            <p>Total Alerts</p>
+            <h2>{{ total_alerts }}</h2>
+            <small>All recorded alerts</small>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon orange">
+            <i data-lucide="alert-triangle"></i>
+        </div>
+        <div class="stat-info">
+            <p>Unread Alerts</p>
+            <h2>{{ unread_alerts }}</h2>
+            <small>Require attention</small>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon green">
+            <i data-lucide="check-circle"></i>
+        </div>
+        <div class="stat-info">
+            <p>Resolved Alerts</p>
+            <h2>{{ resolved_alerts }}</h2>
+            <small>Successfully resolved</small>
+        </div>
+    </div>
+
+</div>
+
+<div class="content-card">
+
+    <div class="card-heading">
+        <div>
+            <h3>Fraud Alerts</h3>
+            <p>Review and manage recorded fraud alerts</p>
+        </div>
+    </div>
+
+    <div class="filter-section">
+        <form method="GET"
+              action="/notifications"
+              class="filter-form">
+
+            <input
+                type="text"
+                name="search"
+                placeholder="Search alerts..."
+                value="{{ search }}"
+            >
+
+            <select name="notif_type">
+
+                <option value="">All Notification Types</option>
+
+                {% for type in notification_types %}
+
+                <option value="{{ type }}"
+                    {% if notif_type == type %}selected{% endif %}>
+                    {{ type }}
+                </option>
+
+                {% endfor %}
+
+            </select>
+
+            <select name="status">
+
+                <option value="">All Status</option>
+
+                <option value="Unread"
+                    {% if status == "Unread" %}selected{% endif %}>
+                    Unread
+                </option>
+
+                <option value="Read"
+                    {% if status == "Read" %}selected{% endif %}>
+                    Read
+                </option>
+
+                <option value="Resolved"
+                    {% if status == "Resolved" %}selected{% endif %}>
+                    Resolved
+                </option>
+
+            </select>
+
+            <button type="submit" class="btn-primary">
+                <i data-lucide="search"></i>
+                Search
+            </button>
+
+        </form>
+    </div>
+
+    <div class="table-wrapper">
+
+        <table>
+
+            <thead>
+                <tr>
+                    <th>Alert ID</th>
+                    <th>Report ID</th>
+                    <th>Alert Description</th>
+                    <th>Notification Type</th>
+                    <th>Date Created</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+
+            <tbody>
+
+                {% for alert in alerts %}
+
+                <tr>
+
+                    <td>{{ alert.alert_id }}</td>
+
+                    <td>{{ alert.report_id }}</td>
+
+                    <td>{{ alert.description }}</td>
+
+                    <td>{{ alert.notif_type }}</td>
+
+                    <td>{{ alert.date_created }}</td>
+
+                    <td>
+                        <span class="status-badge {{ alert.status_class }}">
+                            {{ alert.status }}
+                        </span>
+                    </td>
+
+                    <td>
+
+                        {% if alert.status == "Unread" %}
+
+                        <form method="POST"
+                              action="/notifications/{{ alert.alert_id }}/read">
+
+                            <button type="submit" class="btn-small">
+                                Mark as Read
+                            </button>
+
+                        </form>
+
+                        {% elif alert.status == "Read" %}
+
+                        <span class="text-muted">
+                            Awaiting Resolution
+                        </span>
+
+                        {% else %}
+
+                        <span class="text-muted">
+                            Completed
+                        </span>
+
+                        {% endif %}
+
+                    </td>
+
+                </tr>
+
+                {% else %}
+
+                <tr>
+                    <td colspan="7" class="empty-state">
+                        No alerts found.
+                    </td>
+                </tr>
+
+                {% endfor %}
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
+{% endblock %}
