@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard | FraudShieldMY</title>
+
+    <link rel="stylesheet" href="/static/css/dashboard.css">
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+
+<body>
+<div class="app-container">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon"><i data-lucide="shield-check"></i></div>
+            <div>
+                <h2>FraudShield<span>MY</span></h2>
+                <small>SCAM MANAGEMENT SYSTEM</small>
+            </div>
+        </div>
+
+        <div class="nav-label">MAIN MENU</div>
+
+        <nav class="navigation">
+            <a href="/" class="nav-item active">
+                <i data-lucide="layout-dashboard"></i>
+                <span>Dashboard</span>
+            </a>
+
+            <a href="#" class="nav-item">
+                <i data-lucide="users"></i>
+                <span>User Management</span>
+            </a>
+
+            <a href="#" class="nav-item">
+                <i data-lucide="file-warning"></i>
+                <span>Fraud Reports</span>
+            </a>
+
+            <a href="#" class="nav-item">
+                <i data-lucide="search-check"></i>
+                <span>Verification</span>
+            </a>
+
+            <a href="#" class="nav-item">
+                <i data-lucide="folder-search"></i>
+                <span>Case Investigation</span>
+            </a>
+
+            <a href="#" class="nav-item">
+                <i data-lucide="paperclip"></i>
+                <span>Evidence Management</span>
+            </a>
+
+            <a href="#" class="nav-item">
+                <i data-lucide="chart-no-axes-combined"></i>
+                <span>Analytics & Reports</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            <a href="#" class="nav-item">
+                <i data-lucide="settings"></i>
+                <span>Settings</span>
+            </a>
+
+            <a href="#" class="nav-item logout">
+                <i data-lucide="log-out"></i>
+                <span>Logout</span>
+            </a>
+
+            <div class="sidebar-footer">
+                <div class="avatar">SA</div>
+                <div>
+                    <strong>System Admin</strong>
+                    <small>Administrator</small>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+
+        <header class="topbar">
+            <div>
+                <div class="breadcrumb">Main Menu / <strong>Dashboard</strong></div>
+                <h1>Admin Dashboard</h1>
+                <p>Monitor and manage scam reports across FraudShieldMY.</p>
+            </div>
+
+            <div class="topbar-right">
+                <div class="system-status">
+                   <div class="system-status">
+    <span class="status-dot"></span>
+    System Online
+</div>
+
+<div class="live-clock" id="liveClock"></div>
+                <button class="icon-button" type="button" aria-label="Notifications">
+                    <i data-lucide="bell"></i>
+                </button>
+                <div class="top-avatar">SA</div>
+            </div>
+        </header>
+
+
+        <!-- WELCOME -->
+        <section class="welcome-banner">
+            <div>
+                <span class="welcome-tag">ADMINISTRATOR PANEL</span>
+                <h2>Welcome back, Admin!</h2>
+                <p>Here is an overview of your scam monitoring and management system.</p>
+            </div>
+            <div class="welcome-icon">
+                <i data-lucide="shield-check"></i>
+            </div>
+        </section>
+
+
+        <!-- STATISTICS -->
+        <section class="section-heading">
+            <div>
+                <h2>System Overview</h2>
+                <p>Key statistics from across the platform</p>
+            </div>
+            <span class="demo-label">DEMO DATA</span>
+        </section>
+
+        <section class="stats-grid">
+
+            <div class="stat-card">
+                <div class="stat-top">
+                    <span>Total Reports</span>
+                    <div class="stat-icon blue"><i data-lucide="file-text"></i></div>
+                </div>
+                <h2>1,284</h2>
+                <p class="stat-note">All submitted scam reports</p>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-top">
+                    <span>Pending Verification</span>
+                    <div class="stat-icon amber"><i data-lucide="clock"></i></div>
+                </div>
+                <h2>86</h2>
+                <p class="stat-note">Awaiting verification</p>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-top">
+                    <span>Active Investigations</span>
+                    <div class="stat-icon violet"><i data-lucide="search"></i></div>
+                </div>
+                <h2>42</h2>
+                <p class="stat-note">Currently being investigated</p>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-top">
+                    <span>Verified Suspicious Entities</span>
+                    <div class="stat-icon red"><i data-lucide="shield-alert"></i></div>
+                </div>
+                <h2>316</h2>
+                <p class="stat-note">Confirmed suspicious records</p>
+            </div>
+
+        </section>
+
+
+        <!-- CHARTS -->
+        <section class="content-grid">
+
+            <div class="panel category-panel">
+                <div class="panel-header">
+                    <div>
+                        <h3>Scam Categories</h3>
+                        <p>Distribution of reported scam types</p>
+                    </div>
+                    <i data-lucide="chart-pie"></i>
+                </div>
+
+                <div class="category-list">
+                    <div class="category-row">
+                        <div class="category-info">
+                            <span>Online Shopping Scam</span>
+                            <strong>35%</strong>
+                        </div>
+                        <div class="progress-track">
+                            <div class="progress-fill fill-blue" style="width:35%"></div>
+                        </div>
+                    </div>
+
+                    <div class="category-row">
+                        <div class="category-info">
+                            <span>Investment Scam</span>
+                            <strong>25%</strong>
+                        </div>
+                        <div class="progress-track">
+                            <div class="progress-fill fill-violet" style="width:25%"></div>
+                        </div>
+                    </div>
+
+                    <div class="category-row">
+                        <div class="category-info">
+                            <span>Job Scam</span>
+                            <strong>20%</strong>
+                        </div>
+                        <div class="progress-track">
+                            <div class="progress-fill fill-cyan" style="width:20%"></div>
+                        </div>
+                    </div>
+
+                    <div class="category-row">
+                        <div class="category-info">
+                            <span>Phishing Scam</span>
+                            <strong>12%</strong>
+                        </div>
+                        <div class="progress-track">
+                            <div class="progress-fill fill-amber" style="width:12%"></div>
+                        </div>
+                    </div>
+
+                    <div class="category-row">
+                        <div class="category-info">
+                            <span>Others</span>
+                            <strong>8%</strong>
+                        </div>
+                        <div class="progress-track">
+                            <div class="progress-fill fill-green" style="width:8%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+
+            <div class="panel verification-panel">
+                <div class="panel-header">
+                    <div>
+                        <h3>Verification Status</h3>
+                        <p>Current verification workload</p>
+                    </div>
+                    <i data-lucide="clipboard-check"></i>
+                </div>
+
+                <div class="status-summary">
+                    <div class="status-number">
+                        <h2>86</h2>
+                        <span>Pending requests</span>
+                    </div>
+                    <div class="status-number">
+                        <h2>316</h2>
+                        <span>Verified entities</span>
+                    </div>
+                </div>
+
+                <div class="status-message">
+                    <i data-lucide="info"></i>
+                    <span>Demo figures. Live verification records will appear here after database integration.</span>
+                </div>
+            </div>
+
+        </section>
+
+
+        <!-- RECENT REPORTS -->
+        <section class="panel reports-panel">
+            <div class="panel-header">
+                <div>
+                    <h3>Recent Scam Reports</h3>
+                    <p>Latest reports submitted to the system</p>
+                </div>
+                <a href="#" class="view-all">View all reports →</a>
+            </div>
+
+
+            <div class="table-tools">
+    <input
+        type="search"
+        id="reportSearch"
+        placeholder="Search report ID or scam category..."
+        aria-label="Search scam reports"
+    >
+
+    <select id="statusFilter" aria-label="Filter by status">
+        <option value="">All Statuses</option>
+        <option value="pending">Pending</option>
+        <option value="verified">Verified</option>
+        <option value="investigating">Investigating</option>
+    </select>
+</div>
+
+            <div class="table-wrapper">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>REPORT ID</th>
+                            <th>SCAM CATEGORY</th>
+                            <th>DATE SUBMITTED</th>
+                            <th>STATUS</th>
+                            <th>PRIORITY</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        <tr>
+                            <td>#FS-1024</td>
+                            <td>Online Shopping</td>
+                            <td>11 Dec 2026</td>
+                            <td><span class="badge pending">Pending</span></td>
+                            <td><span class="priority high">High</span></td>
+                        </tr>
+
+                        <tr>
+                            <td>#FS-1023</td>
+                            <td>Investment Scam</td>
+                            <td>10 Dec 2026</td>
+                            <td><span class="badge verified">Verified</span></td>
+                            <td><span class="priority high">High</span></td>
+                        </tr>
+
+                        <tr>
+                            <td>#FS-1022</td>
+                            <td>Job Scam</td>
+                            <td>10 Dec 2026</td>
+                            <td><span class="badge investigating">Investigating</span></td>
+                            <td><span class="priority medium">Medium</span></td>
+                        </tr>
+
+                        <tr>
+                            <td>#FS-1021</td>
+                            <td>Phishing</td>
+                            <td>09 Dec 2026</td>
+                            <td><span class="badge pending">Pending</span></td>
+                            <td><span class="priority low">Low</span></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+
+        <footer class="page-footer">
+            <span>© 2026 FraudShieldMY. All rights reserved.</span>
+            <span>Fraud Risk and Entity Verification System</span>
+        </footer>
+
+    </main>
+</div>
+
+<script src="/static/js/dashboard.js"></script>
+</body>
+</html>

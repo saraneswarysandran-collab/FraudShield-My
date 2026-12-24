@@ -1,0 +1,417 @@
+/* ==========================================
+   FRAUDSHIELDMY - MODERN AUTHENTICATION UI
+========================================== */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: #f4f7fc;
+    color: #263445;
+    min-height: 100vh;
+}
+
+.page-wrapper {
+    min-height: 100vh;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+}
+
+/* ==========================================
+   LEFT BRANDING PANEL
+========================================== */
+
+.brand-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 55px 9%;
+    overflow: hidden;
+    color: white;
+    background:
+        radial-gradient(circle at 85% 20%, rgba(39, 112, 190, 0.35), transparent 35%),
+        linear-gradient(145deg, #071a32, #102f55 55%, #174a7b);
+}
+
+.brand-panel::before,
+.brand-panel::after {
+    content: "";
+    position: absolute;
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 50%;
+    pointer-events: none;
+}
+
+.brand-panel::before {
+    width: 500px;
+    height: 500px;
+    right: -200px;
+    top: 15%;
+}
+
+.brand-panel::after {
+    width: 350px;
+    height: 350px;
+    right: -120px;
+    top: 25%;
+}
+
+.brand-logo {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    font-size: 25px;
+    font-weight: 750;
+    letter-spacing: -0.7px;
+    position: relative;
+    z-index: 1;
+}
+
+.brand-logo strong {
+    color: #f16a6a;
+}
+
+.shield-icon {
+    width: 45px;
+    height: 45px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 12px;
+    font-size: 23px;
+}
+
+.brand-content {
+    max-width: 540px;
+    position: relative;
+    z-index: 1;
+}
+
+.eyebrow {
+    display: inline-block;
+    color: #75c4ff;
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: 2.5px;
+    margin-bottom: 24px;
+}
+
+.brand-content h1 {
+    font-size: clamp(38px, 4vw, 57px);
+    line-height: 1.16;
+    letter-spacing: -2px;
+    margin-bottom: 25px;
+    font-weight: 750;
+}
+
+.brand-content h1 span {
+    color: #6dbbfa;
+}
+
+.brand-content > p {
+    max-width: 440px;
+    color: #c0cede;
+    font-size: 15px;
+    line-height: 1.9;
+    margin-bottom: 38px;
+}
+
+.security-features {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.feature {
+    display: flex;
+    align-items: flex-start;
+    gap: 15px;
+}
+
+.feature > span {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(87, 179, 247, 0.15);
+    border: 1px solid rgba(87, 179, 247, 0.35);
+    color: #75c4ff;
+    border-radius: 50%;
+    font-size: 13px;
+    flex-shrink: 0;
+}
+
+.feature h4 {
+    font-size: 14px;
+    margin-bottom: 5px;
+    color: #ffffff;
+}
+
+.feature p {
+    font-size: 12px;
+    color: #aebfd2;
+    line-height: 1.6;
+}
+
+.brand-bottom {
+    position: relative;
+    z-index: 1;
+    color: #91a9c3;
+    font-size: 10px;
+    letter-spacing: 1.2px;
+    line-height: 2;
+}
+
+.brand-bottom span {
+    display: block;
+    letter-spacing: 0;
+    font-size: 11px;
+}
+
+/* ==========================================
+   RIGHT LOGIN PANEL
+========================================== */
+
+.login-panel {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 50px 9%;
+    position: relative;
+    background: #f7f9fd;
+}
+
+.login-container {
+    width: 100%;
+    max-width: 430px;
+}
+
+.mobile-logo {
+    display: none;
+}
+
+.login-heading {
+    margin-bottom: 32px;
+}
+
+.welcome-label {
+    display: inline-block;
+    color: #3479b8;
+    font-size: 11px;
+    font-weight: 750;
+    letter-spacing: 2px;
+    margin-bottom: 13px;
+}
+
+.login-heading h2 {
+    font-size: 31px;
+    color: #152e4a;
+    letter-spacing: -0.8px;
+    margin-bottom: 10px;
+}
+
+.login-heading p {
+    color: #8997a9;
+    font-size: 14px;
+    line-height: 1.7;
+}
+
+/* FORM */
+
+.form-group {
+    margin-bottom: 23px;
+}
+
+.form-group label {
+    display: block;
+    font-size: 13px;
+    font-weight: 650;
+    color: #344a63;
+    margin-bottom: 10px;
+}
+
+.form-group input {
+    width: 100%;
+    padding: 15px 16px;
+    border: 1px solid #dce4ef;
+    border-radius: 9px;
+    outline: none;
+    background: #ffffff;
+    color: #24384f;
+    font-size: 14px;
+    transition: 0.25s;
+}
+
+.form-group input:focus {
+    border-color: #347fc0;
+    box-shadow: 0 0 0 4px rgba(52, 127, 192, 0.1);
+}
+
+.form-group input::placeholder {
+    color: #a9b4c1;
+}
+
+/* LOGIN BUTTON */
+
+.btn-login {
+    width: 100%;
+    padding: 15px 18px;
+    border: none;
+    border-radius: 9px;
+    background: linear-gradient(110deg, #173e68, #286da9);
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    transition: 0.25s;
+    margin-top: 10px;
+}
+
+.btn-login span {
+    font-size: 19px;
+}
+
+.btn-login:hover {
+    background: linear-gradient(110deg, #102e51, #205b91);
+    box-shadow: 0 8px 20px rgba(27, 77, 125, 0.2);
+    transform: translateY(-1px);
+}
+
+/* ALERTS */
+
+.alert {
+    padding: 13px 15px;
+    border-radius: 8px;
+    font-size: 13px;
+    margin-bottom: 22px;
+}
+
+.alert-error {
+    background: #fff0f0;
+    color: #c03939;
+    border: 1px solid #f5cccc;
+}
+
+.alert-success {
+    background: #edfff3;
+    color: #21834a;
+    border: 1px solid #c6efd4;
+}
+
+/* REGISTRATION LINKS */
+
+.register-section {
+    text-align: center;
+    margin-top: 30px;
+    color: #8794a4;
+    font-size: 13px;
+}
+
+.register-section a {
+    color: #286da9;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.register-section a:hover {
+    text-decoration: underline;
+}
+
+.staff-link {
+    display: inline-block;
+    margin-top: 18px;
+}
+
+/* SECURITY NOTICE */
+
+.security-notice {
+    margin-top: 38px;
+    padding-top: 20px;
+    border-top: 1px solid #e4eaf2;
+    text-align: center;
+    color: #8b98a9;
+    font-size: 11px;
+}
+
+.security-notice span {
+    margin-right: 5px;
+}
+
+/* FOOTER */
+
+.login-footer {
+    position: absolute;
+    bottom: 22px;
+    color: #a0acba;
+    font-size: 11px;
+    text-align: center;
+}
+
+/* ==========================================
+   RESPONSIVE DESIGN
+========================================== */
+
+@media (max-width: 900px) {
+    .page-wrapper {
+        grid-template-columns: 0.85fr 1.15fr;
+    }
+
+    .brand-panel {
+        padding: 40px 7%;
+    }
+
+    .login-panel {
+        padding: 40px 7%;
+    }
+
+    .brand-content h1 {
+        font-size: 38px;
+    }
+}
+
+@media (max-width: 650px) {
+    .page-wrapper {
+        grid-template-columns: 1fr;
+    }
+
+    .brand-panel {
+        display: none;
+    }
+
+    .login-panel {
+        min-height: 100vh;
+        padding: 35px 25px 70px;
+    }
+
+    .mobile-logo {
+        display: block;
+        color: #173e68;
+        font-size: 23px;
+        font-weight: 750;
+        margin-bottom: 65px;
+    }
+
+    .mobile-logo strong {
+        color: #e34b4b;
+    }
+
+    .login-heading h2 {
+        font-size: 27px;
+    }
+
+    .login-footer {
+        bottom: 20px;
+    }
+}
