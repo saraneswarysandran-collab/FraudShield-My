@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Sign In | FraudShieldMY</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', path='css/auth.css') }}">
+</head>
+
+<body>
+
+<div class="page-wrapper">
+
+    <!-- LEFT BRANDING PANEL -->
+    <section class="brand-panel">
+
+        <div class="brand-logo">
+            <div class="shield-icon">🛡</div>
+            <span>FraudShield<strong>MY</strong></span>
+        </div>
+
+        <div class="brand-content">
+
+            <span class="eyebrow">ONLINE FRAUD PROTECTION</span>
+
+            <h1>
+                Stay Alert.<br>
+                Stay Protected.<br>
+                <span>Stay Secure.</span>
+            </h1>
+
+            <p>
+                A centralized platform for reporting,
+                monitoring and managing online scam
+                activities in Malaysia.
+            </p>
+
+            <div class="security-features">
+
+                <div class="feature">
+                    <span>✓</span>
+                    <div>
+                        <h4>Fraud Monitoring</h4>
+                        <p>Monitor suspicious activities and reports.</p>
+                    </div>
+                </div>
+
+                <div class="feature">
+                    <span>✓</span>
+                    <div>
+                        <h4>Identity Verification</h4>
+                        <p>Verify suspicious individuals and entities.</p>
+                    </div>
+                </div>
+
+                <div class="feature">
+                    <span>✓</span>
+                    <div>
+                        <h4>Secure Management</h4>
+                        <p>Manage scam information in one platform.</p>
+                    </div>
+                </div>
+
+            </div>
+        </div>
+
+        <div class="brand-bottom">
+            FRAUDSHIELDMY © 2026
+            <span>Protecting Malaysia Against Online Scams</span>
+        </div>
+
+    </section>
+
+
+    <!-- RIGHT LOGIN PANEL -->
+    <section class="login-panel">
+
+        <div class="login-container">
+
+            <div class="mobile-logo">
+                FraudShield<strong>MY</strong>
+            </div>
+
+            <div class="login-heading">
+
+                <span class="welcome-label">WELCOME BACK</span>
+
+                <h2>Sign in to your account</h2>
+
+                <p>
+                    Enter your credentials to access
+                    the FraudShieldMY platform.
+                </p>
+
+            </div>
+
+
+            {% if error %}
+                <div class="alert alert-error">
+                    {{ error }}
+                </div>
+            {% endif %}
+
+            {% if success %}
+                <div class="alert alert-success">
+                    {{ success }}
+                </div>
+            {% endif %}
+
+
+            <form action="/login" method="POST">
+
+                <div class="form-group">
+
+                    <label for="username">Username or Email</label>
+
+                    <input
+                        type="text"
+                        id="username"
+                        name="username"
+                        placeholder="Enter your username or email"
+                        required
+                        autocomplete="username"
+                    >
+
+                </div>
+
+
+                <div class="form-group">
+
+                    <label for="password">Password</label>
+
+                    <input
+                        type="password"
+                        id="password"
+                        name="password"
+                        placeholder="Enter your password"
+                        required
+                        autocomplete="current-password"
+                    >
+
+                </div>
+
+
+                <button type="submit" class="btn-login">
+                    Sign In
+                    <span>→</span>
+                </button>
+
+            </form>
+
+
+            <div class="register-section">
+
+                <p>
+                    Don't have an account?
+                    <a href="/register">Create an account</a>
+                </p>
+
+                <a href="/staff/register" class="staff-link">
+                    Staff Registration →
+                </a>
+
+            </div>
+
+
+            <div class="security-notice">
+                <span>🔒</span>
+                Your account information is protected.
+            </div>
+
+        </div>
+
+        <div class="login-footer">
+            © 2026 FraudShieldMY. All rights reserved.
+        </div>
+
+    </section>
+
+</div>
+
+</body>
+</html>
