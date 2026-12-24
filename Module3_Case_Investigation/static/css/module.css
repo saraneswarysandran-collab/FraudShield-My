@@ -1,0 +1,428 @@
+/* =====================================
+   FRAUDSHIELDMY - MODULE 3
+   CASE & INVESTIGATION MANAGEMENT
+===================================== */
+
+
+/* =====================================
+   1. PAGE INTRODUCTION
+===================================== */
+
+.page-intro {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.page-intro h2 {
+    font-size: 19px;
+    margin-bottom: 7px;
+}
+
+.page-intro p {
+    color: #64748B;
+    font-size: 12px;
+}
+
+
+/* =====================================
+   2. STATISTICS GRID
+===================================== */
+
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 15px;
+    margin-bottom: 24px;
+}
+
+.stat-card {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 11px;
+    padding: 19px;
+    position: relative;
+}
+
+.stat-card p {
+    color: #64748B;
+    font-size: 12px;
+    margin-bottom: 15px;
+}
+
+.stat-card h2 {
+    font-size: 27px;
+    color: #14264B;
+    margin-bottom: 6px;
+}
+
+.stat-card small {
+    color: #94A3B8;
+    font-size: 10px;
+}
+
+.stat-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    right: 17px;
+    top: 16px;
+}
+
+.stat-icon i {
+    width: 17px;
+    height: 17px;
+}
+
+.stat-icon.blue {
+    background: #DBEAFE;
+    color: #2563EB;
+}
+
+.stat-icon.orange {
+    background: #FEF3C7;
+    color: #D97706;
+}
+
+.stat-icon.purple {
+    background: #EDE9FE;
+    color: #7C3AED;
+}
+
+.stat-icon.green {
+    background: #DCFCE7;
+    color: #16A34A;
+}
+
+
+/* =====================================
+   3. CASE TABLE
+===================================== */
+
+.reports-card {
+    padding: 22px;
+}
+
+.section-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.section-heading h2 {
+    font-size: 17px;
+    color: #14264B;
+}
+
+.card-description {
+    color: #64748B;
+    font-size: 12px;
+    margin-top: 6px;
+}
+
+#casesTable,
+#activitiesTable {
+    min-width: 750px;
+}
+
+#casesTable th,
+#activitiesTable th {
+    white-space: nowrap;
+}
+
+#casesTable td,
+#activitiesTable td {
+    vertical-align: middle;
+}
+
+#casesTable td strong,
+#activitiesTable td strong {
+    color: #2563EB;
+}
+
+.action-link {
+    color: #2563EB;
+    font-weight: 600;
+    font-size: 11px;
+}
+
+.action-link:hover {
+    text-decoration: underline;
+}
+
+
+/* =====================================
+   4. SEARCH AND FILTER
+===================================== */
+
+.report-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.search-box {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 320px;
+    border: 1px solid #E2E8F0;
+    border-radius: 8px;
+    padding: 0 12px;
+    background: #FFFFFF;
+}
+
+.search-box i {
+    width: 16px;
+    height: 16px;
+    color: #94A3B8;
+}
+
+.search-box input {
+    width: 100%;
+    padding: 12px 0;
+    border: none;
+    outline: none;
+    font-size: 11px;
+    background: transparent;
+}
+
+.status-filter {
+    width: 180px;
+    cursor: pointer;
+    font-size: 11px;
+}
+
+
+/* =====================================
+   5. STATUS BADGES
+===================================== */
+
+.status-badge {
+    display: inline-block;
+    padding: 6px 12px;
+    border-radius: 20px;
+    background: #FEF3C7;
+    color: #B45309;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.status-badge.completed {
+    background: #DCFCE7;
+    color: #15803D;
+}
+
+.status-badge.in-progress {
+    background: #DBEAFE;
+    color: #1D4ED8;
+}
+
+.status-badge.closed {
+    background: #E2E8F0;
+    color: #475569;
+}
+
+
+/* =====================================
+   6. EMPTY STATE AND TABLE FOOTER
+===================================== */
+
+.empty-state {
+    text-align: center;
+    color: #94A3B8;
+    padding: 35px !important;
+}
+
+.table-footer {
+    padding-top: 18px;
+    color: #94A3B8;
+    font-size: 11px;
+}
+
+
+/* =====================================
+   7. CASE DETAILS
+===================================== */
+
+.details-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.content-card {
+    display: block;
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 11px;
+    padding: 22px;
+    margin-bottom: 20px;
+}
+
+.card-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 22px;
+}
+
+.card-heading h3 {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: #14264B;
+    font-size: 16px;
+}
+
+.card-heading i {
+    width: 19px;
+    height: 19px;
+}
+
+.details-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.detail-item label {
+    display: block;
+    color: #64748B;
+    font-size: 11px;
+    margin-bottom: 7px;
+}
+
+.detail-item p {
+    color: #14264B;
+    font-size: 13px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.description-section {
+    border-top: 1px solid #E2E8F0;
+    margin-top: 22px;
+    padding-top: 20px;
+}
+
+.description-section label {
+    display: block;
+    color: #64748B;
+    font-size: 11px;
+    margin-bottom: 7px;
+}
+
+.description-section p {
+    color: #14264B;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+
+/* =====================================
+   8. INVESTIGATION TIMELINE
+===================================== */
+
+.timeline {
+    position: relative;
+    padding-left: 28px;
+}
+
+.timeline-item {
+    position: relative;
+    padding-bottom: 25px;
+    border-left: 2px solid #E2E8F0;
+    padding-left: 22px;
+}
+
+.timeline-item:last-child {
+    border-left-color: transparent;
+}
+
+.timeline-dot {
+    position: absolute;
+    left: -8px;
+    top: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #2563EB;
+    border: 3px solid #DBEAFE;
+}
+
+.timeline-item h4 {
+    color: #14264B;
+    font-size: 13px;
+    margin-bottom: 6px;
+}
+
+.timeline-item p {
+    color: #64748B;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.timeline-item small {
+    display: block;
+    color: #94A3B8;
+    font-size: 10px;
+    margin-top: 7px;
+}
+
+
+/* =====================================
+   9. RESPONSIVE DESIGN
+===================================== */
+
+@media (max-width: 1100px) {
+    .stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 900px) {
+    .details-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 600px) {
+    .page-intro {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .report-toolbar {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .search-box,
+    .status-filter {
+        width: 100%;
+    }
+
+    .stats-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .reports-card,
+    .content-card {
+        padding: 15px;
+    }
+
+    .details-list {
+        grid-template-columns: 1fr;
+    }
+}
