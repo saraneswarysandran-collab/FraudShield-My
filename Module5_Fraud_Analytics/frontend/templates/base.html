@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>{% block title %}FraudShieldMY - Fraud Analytics{% endblock %}</title>
+
+    <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/module.css') }}">
+
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+
+<body>
+
+<div class="app-layout">
+
+    <aside class="sidebar">
+
+        <div class="brand">
+            <div class="brand-icon">
+                <i data-lucide="shield-check"></i>
+            </div>
+
+            <div>
+                <h2>FraudShieldMY</h2>
+                <small>SCAM MANAGEMENT SYSTEM</small>
+            </div>
+        </div>
+
+        <p class="menu-label">MAIN MENU</p>
+
+        <nav>
+            <a href="/analytics" class="nav-item">
+                <i data-lucide="chart-column"></i>
+                <span>Fraud Analytics</span>
+            </a>
+
+            <a href="/fraud-analysis" class="nav-item">
+                <i data-lucide="chart-no-axes-combined"></i>
+                <span>Fraud Analysis</span>
+            </a>
+
+            <a href="/notifications" class="nav-item">
+                <i data-lucide="bell"></i>
+                <span>Alert Management</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="user-avatar">AR</div>
+
+            <div>
+                <strong>Fraud Analytics</strong>
+                <small>Module 5</small>
+            </div>
+        </div>
+
+    </aside>
+
+    <main class="main-content">
+
+        <header class="topbar">
+            <div>
+                <small>Main Menu / Fraud Analytics</small>
+                <h1>{% block page_heading %}Fraud Analytics{% endblock %}</h1>
+            </div>
+
+            <div class="system-status">
+                <span class="status-dot"></span>
+                System Online
+            </div>
+        </header>
+
+        <section class="page-content">
+            {% block content %}{% endblock %}
+        </section>
+
+        <footer class="page-footer">
+            © 2026 FraudShieldMY. All rights reserved.
+        </footer>
+
+    </main>
+
+</div>
+
+<script src="{{ url_for('static', path='js/main.js') }}"></script>
+<script src="{{ url_for('static', path='js/module.js') }}"></script>
+
+</body>
+</html>

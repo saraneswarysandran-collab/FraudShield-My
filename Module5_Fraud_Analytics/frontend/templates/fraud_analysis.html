@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+
+{% block title %}Fraud Analysis | FraudShieldMY{% endblock %}
+
+{% block page_heading %}Fraud Analysis{% endblock %}
+
+{% block content %}
+
+<div class="welcome-section">
+    <div>
+        <h2>Fraud Pattern Analysis</h2>
+        <p>Analyse scam categories, reporting trends and common fraud methods.</p>
+    </div>
+</div>
+
+<div class="stats-grid">
+
+    <div class="stat-card">
+        <div class="stat-icon purple">
+            <i data-lucide="database"></i>
+        </div>
+        <div class="stat-info">
+            <p>Scam Categories</p>
+            <h2>{{ total_categories }}</h2>
+            <small>Categories identified</small>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon orange">
+            <i data-lucide="trending-up"></i>
+        </div>
+        <div class="stat-info">
+            <p>Highest Reported Category</p>
+            <h2 class="text-stat">{{ top_category }}</h2>
+            <small>Most frequently reported</small>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-icon green">
+            <i data-lucide="activity"></i>
+        </div>
+        <div class="stat-info">
+            <p>Total Analysed Reports</p>
+            <h2>{{ total_analysed }}</h2>
+            <small>Reports included in analysis</small>
+        </div>
+    </div>
+
+</div>
+
+<div class="content-card">
+    <div class="card-heading">
+        <div>
+            <h3>Scam Category Analysis</h3>
+            <p>Comparison of reported scam categories</p>
+        </div>
+        <i data-lucide="chart-column"></i>
+    </div>
+
+    <div class="chart-container">
+        <canvas id="analysisChart"></canvas>
+    </div>
+</div>
+
+<div class="content-card">
+    <div class="card-heading">
+        <div>
+            <h3>Fraud Category Details</h3>
+            <p>Summary of identified scam categories</p>
+        </div>
+    </div>
+
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>Scam Category</th>
+                    <th>Total Reports</th>
+                    <th>Percentage</th>
+                    <th>Analysis</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for item in category_analysis %}
+                <tr>
+                    <td>{{ item.category }}</td>
+                    <td>{{ item.total }}</td>
+                    <td>{{ item.percentage }}%</td>
+                    <td>
+                        <span class="status-badge {{ item.status_class }}">
+                            {{ item.status }}
+                        </span>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="4" class="empty-state">
+                        No analysis data available.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+    const analysisLabels = {{ analysis_labels | tojson }};
+    const analysisValues = {{ analysis_values | tojson }};
+
+    new Chart(document.getElementById("analysisChart"), {
+        type: "bar",
+
+        data: {
+            labels: analysisLabels,
+
+            datasets: [{
+                label: "Number of Reports",
+                data: analysisValues,
+                borderWidth: 1,
+                borderRadius: 6
+            }]
+        },
+
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+
+            plugins: {
+                legend: {
+                    display: false
+                }
+            },
+
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        precision: 0
+                    }
+                }
+            }
+        }
+    });
+</script>
+
+{% endblock %}
