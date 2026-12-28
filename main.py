@@ -20,6 +20,10 @@ from pydantic import BaseModel, EmailStr
 from database.oracle_connection import get_oracle_connection
 from backend.auth.security import hash_password, verify_password
 
+from backend.database.mysql import get_connection as get_mysql_connection
+from backend.database.postgresql import get_connection as get_postgresql_connection
+from backend.database.sqlserver import get_connection as get_sqlserver_connection
+
 load_dotenv()
 
 
@@ -262,10 +266,15 @@ def login_user(
 # ==========================================================
 
 TABLES = {
+    # MODULE 1 - USER MANAGEMENT & FRAUD RISK
     "users": "USER_ACCOUNT",
     "staff": "STAFF",
     "suspicious": "SUSPICIOUS",
-    "verification_requests": "VERIFICATION_REQUEST"
+    "verification_requests": "VERIFICATION_REQUEST",
+
+    # MODULE 4 - EVIDENCE MANAGEMENT
+    "evidence_types": "EVIDENCE_TYPE",
+    "evidence": "EVIDENCE"
 }
 
 
@@ -351,45 +360,76 @@ def get_table_metadata(cursor, table_name):
 
 
 # ==========================================================
-# DATABASE HEALTH CHECK
+# ALL DATABASES HEALTH CHECK
 # ==========================================================
 
-@app.get("/db/health", tags=["Database"])
-def database_health():
+@app.get("/db/health/all", tags=["Database"])
+def all_databases_health():
 
-    connection = None
-    cursor = None
-
-    try:
-        connection = get_connection()
-        cursor = connection.cursor()
-
-        cursor.execute("SELECT USER, SYSDATE FROM DUAL")
-        result = cursor.fetchone()
-
-        return {
-            "database_status": "Connected",
-            "database_user": result[0],
-            "oracle_date": str(result[1]),
-            "database": "Oracle FREEPDB1"
-        }
-
-    except HTTPException:
-        raise
-
-    except Exception as error:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Oracle connection failed: {str(error)}"
+    databases = {
+        "Oracle": (
+            get_oracle_connection,
+            "SELECT 1 FROM DUAL"
+        ),
+        "MySQL": (
+            get_mysql_connection,
+            "SELECT 1"
+        ),
+        "PostgreSQL": (
+            get_postgresql_connection,
+            "SELECT 1"
+        ),
+        "SQL Server": (
+            get_sqlserver_connection,
+            "SELECT 1"
         )
+    }
 
-    finally:
-        if cursor:
-            cursor.close()
+    results = {}
 
-        if connection:
-            connection.close()
+    for database_name, (connection_function, query) in databases.items():
 
+        connection = None
+        cursor = None
+
+        try:
+            connection = connection_function()
+            cursor = connection.cursor()
+            cursor.execute(query)
+
+            results[database_name] = {
+                "status": "Connected",
+                "message": "Database connection successful"
+            }
+
+        except Exception as error:
+            results[database_name] = {
+                "status": "Disconnected",
+                "message": str(error)
+            }
+
+        finally:
+            if cursor:
+                cursor.close()
+
+            if connection:
+                connection.close()
+
+    connected_count = sum(
+        1 for result in results.values()
+        if result["status"] == "Connected"
+    )
+
+    return {
+        "overall_status": (
+            "All Connected"
+            if connected_count == 4
+            else "Partial Connection"
+        ),
+        "connected_databases": connected_count,
+        "total_databases": 4,
+        "databases": results
+    }
 
 # ==========================================================
 # VIEW ALL MODULE 1 TABLES
@@ -409,10 +449,12 @@ def get_tables():
             SELECT TABLE_NAME
             FROM USER_TABLES
             WHERE TABLE_NAME IN (
-                'USER_ACCOUNT',
-                'STAFF',
-                'SUSPICIOUS',
-                'VERIFICATION_REQUEST'
+             'USER_ACCOUNT',
+            'STAFF',
+            'SUSPICIOUS',
+             'VERIFICATION_REQUEST',
+             'EVIDENCE_TYPE',
+             'EVIDENCE'
             )
             ORDER BY TABLE_NAME
         """)
@@ -968,4 +1010,78 @@ def update_verification_request(
 def delete_verification_request(request_id: int):
     return delete_record(
         TABLES["verification_requests"], request_id
+    )
+
+
+# ==========================================================
+# MODULE 4 - EVIDENCE TYPE CRUD
+# ==========================================================
+
+@app.get("/evidence-types", tags=["Evidence Management"])
+def get_evidence_types():
+    return get_all_records(TABLES["evidence_types"])
+
+
+@app.get("/evidence-types/{evidence_type_id}", tags=["Evidence Management"])
+def get_evidence_type(evidence_type_id: int):
+    return get_record_by_id(
+        TABLES["evidence_types"], evidence_type_id
+    )
+
+
+@app.post("/evidence-types", status_code=201, tags=["Evidence Management"])
+def create_evidence_type(data: dict[str, Any]):
+    return create_record(
+        TABLES["evidence_types"], data
+    )
+
+
+@app.put("/evidence-types/{evidence_type_id}", tags=["Evidence Management"])
+def update_evidence_type(evidence_type_id: int, data: dict[str, Any]):
+    return update_record(
+        TABLES["evidence_types"], evidence_type_id, data
+    )
+
+
+@app.delete("/evidence-types/{evidence_type_id}", tags=["Evidence Management"])
+def delete_evidence_type(evidence_type_id: int):
+    return delete_record(
+        TABLES["evidence_types"], evidence_type_id
+    )
+
+
+# ==========================================================
+# MODULE 4 - EVIDENCE CRUD
+# ==========================================================
+
+@app.get("/evidence", tags=["Evidence Management"])
+def get_evidence():
+    return get_all_records(TABLES["evidence"])
+
+
+@app.get("/evidence/{evidence_id}", tags=["Evidence Management"])
+def get_evidence_by_id(evidence_id: int):
+    return get_record_by_id(
+        TABLES["evidence"], evidence_id
+    )
+
+
+@app.post("/evidence", status_code=201, tags=["Evidence Management"])
+def create_evidence(data: dict[str, Any]):
+    return create_record(
+        TABLES["evidence"], data
+    )
+
+
+@app.put("/evidence/{evidence_id}", tags=["Evidence Management"])
+def update_evidence(evidence_id: int, data: dict[str, Any]):
+    return update_record(
+        TABLES["evidence"], evidence_id, data
+    )
+
+
+@app.delete("/evidence/{evidence_id}", tags=["Evidence Management"])
+def delete_evidence(evidence_id: int):
+    return delete_record(
+        TABLES["evidence"], evidence_id
     )
