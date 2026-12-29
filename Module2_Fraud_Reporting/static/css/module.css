@@ -1,0 +1,561 @@
+/* =====================================
+   FRAUDSHIELDMY - MODULE 2
+   FRAUD INCIDENT REPORTING
+===================================== */
+
+
+/* =====================================
+   1. PAGE INTRODUCTION
+===================================== */
+
+.page-intro {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.page-intro h2 {
+    font-size: 19px;
+    margin-bottom: 7px;
+}
+
+.page-intro p {
+    color: #64748B;
+    font-size: 12px;
+}
+
+
+/* =====================================
+   2. STATISTICS GRID
+===================================== */
+
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 15px;
+    margin-bottom: 24px;
+}
+
+.stat-card {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 11px;
+    padding: 19px;
+    position: relative;
+}
+
+.stat-card p {
+    color: #64748B;
+    font-size: 12px;
+    margin-bottom: 15px;
+}
+
+.stat-card h2 {
+    font-size: 27px;
+    color: #14264B;
+    margin-bottom: 6px;
+}
+
+.stat-card small {
+    color: #94A3B8;
+    font-size: 10px;
+}
+
+.stat-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    right: 17px;
+    top: 16px;
+}
+
+.stat-icon i {
+    width: 17px;
+    height: 17px;
+}
+
+.stat-icon.blue {
+    background: #DBEAFE;
+    color: #2563EB;
+}
+
+.stat-icon.orange {
+    background: #FEF3C7;
+    color: #D97706;
+}
+
+.stat-icon.purple {
+    background: #EDE9FE;
+    color: #7C3AED;
+}
+
+.stat-icon.green {
+    background: #DCFCE7;
+    color: #16A34A;
+}
+
+
+/* =====================================
+   3. REPORT TABLE CARD
+===================================== */
+
+.reports-card {
+    padding: 22px;
+}
+
+.section-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.section-heading h2 {
+    font-size: 17px;
+}
+
+
+/* =====================================
+   4. SEARCH AND FILTER
+===================================== */
+
+.report-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.search-box {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 320px;
+    border: 1px solid #E2E8F0;
+    border-radius: 8px;
+    padding: 0 12px;
+    background: #FFFFFF;
+}
+
+.search-box i {
+    width: 16px;
+    height: 16px;
+    color: #94A3B8;
+}
+
+.search-box input {
+    width: 100%;
+    padding: 12px 0;
+    border: none;
+    outline: none;
+    font-size: 11px;
+    background: transparent;
+}
+
+.status-filter {
+    width: 180px;
+    cursor: pointer;
+    font-size: 11px;
+}
+
+
+/* =====================================
+   5. REPORT TABLE
+===================================== */
+
+#reportsTable {
+    min-width: 750px;
+}
+
+#reportsTable th {
+    white-space: nowrap;
+}
+
+#reportsTable td {
+    vertical-align: middle;
+}
+
+#reportsTable td strong {
+    color: #2563EB;
+}
+
+.action-link {
+    color: #2563EB;
+    font-weight: bold;
+    font-size: 11px;
+}
+
+.action-link:hover {
+    text-decoration: underline;
+}
+
+
+/* =====================================
+   6. EMPTY STATE
+===================================== */
+
+.empty-state {
+    text-align: center;
+    color: #94A3B8;
+    padding: 35px !important;
+}
+
+.empty-state i {
+    width: 25px;
+    height: 25px;
+    margin-bottom: 10px;
+}
+
+.empty-state h4 {
+    color: #64748B;
+    font-size: 13px;
+    margin-bottom: 5px;
+}
+
+.empty-state p {
+    font-size: 12px;
+}
+
+
+/* =====================================
+   7. TABLE FOOTER
+===================================== */
+
+.table-footer {
+    padding-top: 18px;
+    color: #94A3B8;
+    font-size: 11px;
+}
+
+
+/* =====================================
+   8. REPORT DETAILS PAGE
+===================================== */
+
+.details-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+    align-items: start;
+}
+
+.content-card {
+    display: block;
+    width: 100%;
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 11px;
+    padding: 22px;
+    margin-bottom: 20px;
+    min-width: 0;
+}
+
+.card-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 22px;
+}
+
+.card-heading h3 {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: #14264B;
+    font-size: 16px;
+}
+
+.card-heading i {
+    width: 19px;
+    height: 19px;
+    flex-shrink: 0;
+}
+
+.details-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.detail-item {
+    min-width: 0;
+}
+
+.detail-item label,
+.description-section label {
+    display: block;
+    color: #64748B;
+    font-size: 11px;
+    margin-bottom: 7px;
+}
+
+.detail-item p,
+.description-section p {
+    color: #14264B;
+    font-size: 13px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+    line-height: 1.6;
+}
+
+.description-section {
+    border-top: 1px solid #E2E8F0;
+    margin-top: 22px;
+    padding-top: 20px;
+}
+
+.status-badge {
+    display: inline-block;
+    padding: 6px 12px;
+    border-radius: 20px;
+    background: #FEF3C7;
+    color: #B45309;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.evidence-box {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    padding: 18px;
+    background: #F8FAFC;
+    border: 1px solid #E2E8F0;
+    border-radius: 9px;
+}
+
+.evidence-box i {
+    width: 25px;
+    height: 25px;
+    color: #2563EB;
+    flex-shrink: 0;
+}
+
+.evidence-box p {
+    color: #64748B;
+    font-size: 12px;
+    margin-top: 5px;
+    overflow-wrap: anywhere;
+}
+
+
+/* =====================================
+   9. SUBMIT REPORT FORM
+===================================== */
+
+.form-card {
+    padding: 25px;
+}
+
+.form-heading {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    margin-bottom: 28px;
+}
+
+.form-heading-icon {
+    width: 42px;
+    height: 42px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #DBEAFE;
+    color: #2563EB;
+    border-radius: 10px;
+    flex-shrink: 0;
+}
+
+.form-heading h2 {
+    font-size: 17px;
+    color: #14264B;
+}
+
+.card-description {
+    color: #64748B;
+    font-size: 12px;
+    margin-top: 5px;
+}
+
+.form-section {
+    border-top: 1px solid #E2E8F0;
+    padding-top: 22px;
+    margin-bottom: 25px;
+}
+
+.form-section h3 {
+    font-size: 15px;
+    color: #14264B;
+    margin-bottom: 20px;
+}
+
+.form-group {
+    margin-bottom: 19px;
+}
+
+.form-group label {
+    display: block;
+    color: #334155;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+
+.form-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.form-control {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #E2E8F0;
+    border-radius: 8px;
+    background: #FFFFFF;
+    color: #14264B;
+    font-size: 12px;
+    outline: none;
+}
+
+.form-control:focus {
+    border-color: #2563EB;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+textarea.form-control {
+    min-height: 110px;
+    resize: vertical;
+}
+
+.upload-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 28px;
+    border: 2px dashed #CBD5E1;
+    border-radius: 10px;
+    background: #F8FAFC;
+    text-align: center;
+}
+
+.upload-area > i {
+    width: 30px;
+    height: 30px;
+    color: #2563EB;
+}
+
+.upload-area p {
+    font-size: 13px;
+}
+
+.upload-area small {
+    color: #64748B;
+    font-size: 11px;
+}
+
+.upload-area input {
+    max-width: 100%;
+    font-size: 11px;
+}
+
+.form-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 15px;
+    background: #EFF6FF;
+    border: 1px solid #BFDBFE;
+    border-radius: 8px;
+    margin-bottom: 25px;
+}
+
+.form-notice i {
+    width: 18px;
+    height: 18px;
+    color: #2563EB;
+    flex-shrink: 0;
+}
+
+.form-notice p {
+    color: #1E40AF;
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+.form-actions {
+    display: flex;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+
+/* =====================================
+   10. RESPONSIVE DESIGN
+===================================== */
+
+@media (max-width: 1100px) {
+
+    .stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 900px) {
+
+    .details-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 600px) {
+
+    .page-intro {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .report-toolbar {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .search-box,
+    .status-filter {
+        width: 100%;
+    }
+
+    .stats-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .reports-card,
+    .content-card,
+    .form-card {
+        padding: 15px;
+    }
+
+    .details-list,
+    .form-row {
+        grid-template-columns: 1fr;
+    }
+
+    .form-actions {
+        flex-direction: column;
+    }
+
+    .form-actions .btn {
+        width: 100%;
+        justify-content: center;
+    }
+}
