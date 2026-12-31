@@ -1,0 +1,176 @@
+{% extends "base_app.html" %}
+{% block breadcrumb %}My Profile{% endblock %}
+{% block page_title %}My Profile{% endblock %}
+{% block page_subtitle %}Manage your personal account details and password securely.{% endblock %}
+
+{% block content %}
+<div class="profile-grid">
+    <section class="panel">
+        <div class="panel-header">
+            <div>
+                <h3>Account Information</h3>
+                <p>Changes are saved directly to your Oracle account record</p>
+            </div>
+            <span id="profileRolePill">{{ user.role }}</span>
+        </div>
+
+        <form id="profileForm" class="app-form">
+            <div class="field">
+                <label for="profFullName">Full Name <span class="req">*</span></label>
+                <input type="text" id="profFullName" required maxlength="100">
+            </div>
+            <div class="form-row">
+                <div class="field">
+                    <label for="profUsername">Username <span class="req">*</span></label>
+                    <input type="text" id="profUsername" required minlength="3" maxlength="50">
+                </div>
+                <div class="field">
+                    <label for="profEmail">Email Address <span class="req">*</span></label>
+                    <input type="email" id="profEmail" required maxlength="150">
+                </div>
+            </div>
+
+            <div id="userFields" hidden>
+                <div class="form-row">
+                    <div class="field">
+                        <label for="profPhone">Phone Number</label>
+                        <input type="text" id="profPhone" maxlength="20" placeholder="+60 12-345 6789">
+                    </div>
+                    <div class="field">
+                        <label>Account Status</label>
+                        <input type="text" id="profStatus" disabled>
+                    </div>
+                </div>
+            </div>
+
+            <div id="staffFields" hidden>
+                <div class="form-row">
+                    <div class="field">
+                        <label for="profDept">Department</label>
+                        <input type="text" id="profDept" maxlength="100">
+                    </div>
+                    <div class="field">
+                        <label for="profPos">Position</label>
+                        <input type="text" id="profPos" maxlength="100">
+                    </div>
+                </div>
+            </div>
+
+            <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+                <button type="submit" class="btn btn-primary" id="saveProfileBtn">
+                    <i data-lucide="save"></i> Save Profile Changes
+                </button>
+            </div>
+        </form>
+    </section>
+
+    <section class="panel">
+        <div class="panel-header">
+            <div>
+                <h3>Change Password</h3>
+                <p>Protected with Argon2id hashing</p>
+            </div>
+            <i data-lucide="lock"></i>
+        </div>
+
+        <form id="passwordForm" class="app-form">
+            <div class="field">
+                <label for="currentPassword">Current Password <span class="req">*</span></label>
+                <input type="password" id="currentPassword" required autocomplete="current-password">
+            </div>
+            <div class="field">
+                <label for="newPassword">New Password <span class="req">*</span></label>
+                <input type="password" id="newPassword" required minlength="8" autocomplete="new-password">
+                <span class="help-text">Minimum 8 characters with at least one letter and one number.</span>
+            </div>
+            <div class="field">
+                <label for="confirmNewPassword">Confirm New Password <span class="req">*</span></label>
+                <input type="password" id="confirmNewPassword" required minlength="8" autocomplete="new-password">
+            </div>
+            <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+                <button type="submit" class="btn btn-warning" id="savePwBtn">
+                    <i data-lucide="key-round"></i> Update Password
+                </button>
+            </div>
+        </form>
+    </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadProfile() {
+    try {
+        const p = await FS.apiFetch("/api/auth/me");
+        document.getElementById("profileRolePill").innerHTML = FS.statusPill(p.role);
+        document.getElementById("profFullName").value = p.full_name || "";
+        document.getElementById("profUsername").value = p.username || "";
+        document.getElementById("profEmail").value = p.email || "";
+
+        if (p.account_type === "STAFF") {
+            document.getElementById("staffFields").hidden = false;
+            document.getElementById("profDept").value = p.department || "";
+            document.getElementById("profPos").value = p.position || "";
+        } else {
+            document.getElementById("userFields").hidden = false;
+            document.getElementById("profPhone").value = p.phone_number || "";
+            document.getElementById("profStatus").value = p.account_status || "ACTIVE";
+        }
+    } catch (err) {
+        FS.toast(err.message, "error");
+    }
+}
+
+document.getElementById("profileForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("saveProfileBtn");
+    btn.disabled = true;
+    try {
+        const payload = {
+            full_name: document.getElementById("profFullName").value.trim(),
+            username: document.getElementById("profUsername").value.trim(),
+            email: document.getElementById("profEmail").value.trim(),
+            phone_number: document.getElementById("profPhone").value.trim() || null,
+            department: document.getElementById("profDept").value.trim() || null,
+            position: document.getElementById("profPos").value.trim() || null,
+        };
+        const res = await FS.apiFetch("/api/auth/profile", { method: "PUT", body: payload });
+        FS.toast(res.message, "success");
+    } catch (err) {
+        FS.toast(err.message, "error");
+    } finally {
+        btn.disabled = false;
+    }
+});
+
+document.getElementById("passwordForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const np = document.getElementById("newPassword").value;
+    const cp = document.getElementById("confirmNewPassword").value;
+    if (np !== cp) {
+        FS.toast("New passwords do not match.", "error");
+        return;
+    }
+    const btn = document.getElementById("savePwBtn");
+    btn.disabled = true;
+    try {
+        const res = await FS.apiFetch("/api/auth/change-password", {
+            method: "POST",
+            body: {
+                current_password: document.getElementById("currentPassword").value,
+                new_password: np,
+                confirm_password: cp,
+            },
+        });
+        FS.toast(res.message, "success");
+        e.target.reset();
+    } catch (err) {
+        FS.toast(err.message, "error");
+    } finally {
+        btn.disabled = false;
+    }
+});
+
+document.addEventListener("DOMContentLoaded", loadProfile);
+</script>
+{% endblock %}

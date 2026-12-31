@@ -1,0 +1,119 @@
+{% extends "base_app.html" %}
+{% block breadcrumb %}Module 3 / Create Case{% endblock %}
+{% block page_title %}Create New Case (Module 3){% endblock %}
+{% block page_subtitle %}Register a new fraud investigation case &middot; Syu (SQL Server){% endblock %}
+
+{% block content %}
+{% if data_source == "demo" %}
+<div class="demo-mode-banner">
+    <div class="banner-left">
+        <i data-lucide="flask-conical"></i>
+        <div>
+            <strong>DEMO MODE &mdash; Temporary In-Memory Entry.</strong>
+            Cases created here are stored temporarily in memory for demonstration only and are not saved to SQL Server.
+        </div>
+    </div>
+    <span class="demo-badge">Demo Data</span>
+</div>
+{% endif %}
+
+<div style="margin-bottom:16px;">
+    <a href="/module3/cases" class="btn btn-secondary btn-sm">
+        <i data-lucide="arrow-left"></i> Back to Fraud Cases
+    </a>
+</div>
+
+<section class="panel" style="max-width:920px;">
+    <div class="panel-header">
+        <div>
+            <h3>Case Information</h3>
+            <p>Assign an investigator and link a logical Report ID from Module 2.</p>
+        </div>
+        <i data-lucide="folder-plus"></i>
+    </div>
+
+    <form id="m3CreateCaseForm" class="app-form">
+        <div class="form-row">
+            <div class="field">
+                <label for="m3ReportId">Report ID (Module 2 Reference) <span class="req">*</span></label>
+                <input type="text" id="m3ReportId" required placeholder="e.g. FR004">
+                <span class="help-text">Logical reference to Adlina's MySQL fraud report.</span>
+            </div>
+            <div class="field">
+                <label for="m3InvestigatorId">Assigned Investigator <span class="req">*</span></label>
+                <select id="m3InvestigatorId" required>
+                    <option value="">Select Investigator</option>
+                    {% for inv in investigators %}
+                        <option value="{{ inv.InvestigatorID }}">{{ inv.investigatorName }} ({{ inv.InvestigatorID }})</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+
+        <div class="form-row">
+            <div class="field">
+                <label for="m3CaseTitle">Case Title <span class="req">*</span></label>
+                <input type="text" id="m3CaseTitle" required maxlength="200" placeholder="e.g. Fake E-Commerce Store Investigation">
+            </div>
+            <div class="field">
+                <label for="m3CaseStatus">Case Status <span class="req">*</span></label>
+                <select id="m3CaseStatus" required>
+                    <option value="Open">Open</option>
+                    <option value="Under Investigation">Under Investigation</option>
+                    <option value="Closed">Closed</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="form-row">
+            <div class="field">
+                <label for="m3StartDate">Investigation Start Date</label>
+                <input type="date" id="m3StartDate">
+            </div>
+            <div class="field">
+                <label for="m3EndDate">Investigation End Date</label>
+                <input type="date" id="m3EndDate">
+            </div>
+        </div>
+
+        <div class="field">
+            <label for="m3Description">Case Description</label>
+            <textarea id="m3Description" placeholder="Describe the fraud case and investigation details..."></textarea>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px;">
+            <a href="/module3/cases" class="btn btn-secondary">Cancel</a>
+            <button type="submit" class="btn btn-primary" id="m3SubmitBtn">
+                <i data-lucide="plus"></i> Create {% if data_source == "demo" %}Demo {% endif %}Case
+            </button>
+        </div>
+    </form>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById("m3CreateCaseForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("m3SubmitBtn");
+    btn.disabled = true;
+    try {
+        const payload = {
+            ReportID: document.getElementById("m3ReportId").value.trim(),
+            InvestigatorID: document.getElementById("m3InvestigatorId").value,
+            caseTitle: document.getElementById("m3CaseTitle").value.trim(),
+            caseStatus: document.getElementById("m3CaseStatus").value,
+            investigationStartDate: document.getElementById("m3StartDate").value || null,
+            investigationEndDate: document.getElementById("m3EndDate").value || null,
+            caseDescription: document.getElementById("m3Description").value.trim() || null,
+        };
+        const res = await FS.apiFetch("/module3/api/cases", { method: "POST", body: payload });
+        FS.toast(res.message || "Case created.", res.data_source === "demo" ? "warning" : "success");
+        setTimeout(() => { window.location.href = "/module3/cases"; }, 700);
+    } catch (err) {
+        FS.toast(err.message, "error");
+        btn.disabled = false;
+    }
+});
+</script>
+{% endblock %}

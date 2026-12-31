@@ -1,0 +1,15 @@
+{% extends "base_app.html" %}
+{% block breadcrumb %}Access Denied{% endblock %}
+{% block page_title %}Access Denied{% endblock %}
+{% block page_subtitle %}This section requires additional account permissions.{% endblock %}
+
+{% block content %}
+<div class="error-card">
+    <div class="error-code">403</div>
+    <h2 style="margin-bottom:10px;">Permission Required</h2>
+    <p style="color:#64748B;font-size:13px;margin-bottom:24px;">
+        {{ message or "Your account role does not have access to this resource." }}
+    </p>
+    <a href="{{ dashboard_url or '/dashboard' }}" class="btn btn-primary">Return to My Dashboard</a>
+</div>
+{% endblock %}

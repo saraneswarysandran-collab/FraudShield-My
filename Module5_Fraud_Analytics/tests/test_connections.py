@@ -1,81 +1,35 @@
-from contextlib import closing
+import pytest
 
-from backend.database.postgresql_connection import get_connection
-from backend.database.mysql_connection import get_mysql_connection
-from backend.database.oracle_connection import get_oracle_connection
-from backend.database.mssql_connection import get_mssql_connection
-
-
-def test_database(name, connection_function, query):
-    print(f"\nTesting {name}...")
-
-    try:
-        with closing(connection_function()) as conn:
-            with closing(conn.cursor()) as cursor:
-                cursor.execute(query)
-                result = cursor.fetchone()
-
-                print("Status: CONNECTED")
-                print("Database:", result)
-
-                return True
-
-    except Exception as error:
-        print("Status: FAILED")
-        print("Error type:", type(error).__name__)
-        return False
+from backend.database.postgresql import get_connection as get_postgres
+from backend.database.mysql import get_connection as get_mysql
+from backend.database.oracle import get_connection as get_oracle
+from backend.database.sqlserver import get_connection as get_sqlserver
 
 
-if __name__ == "__main__":
+def test_postgresql_connection():
+    with get_postgres() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT current_database()")
+            assert cursor.fetchone()[0]
 
-    print("=" * 50)
-    print("FRAUDSHIELDMY DATABASE CONNECTION TEST")
-    print("=" * 50)
 
-    databases = [
-        (
-            "Module 5 - PostgreSQL (Local)",
-            get_connection,
-            "SELECT current_database() AS database_name"
-        ),
-        (
-            "Module 1 - Oracle (Sara)",
-            get_oracle_connection,
-            "SELECT SYS_CONTEXT('USERENV', 'DB_NAME') AS database_name FROM DUAL"
-        ),
-        (
-            "Module 2 - MySQL (Adlina)",
-            get_mysql_connection,
-            "SELECT DATABASE() AS database_name"
-        ),
-        (
-            "Module 3 - SQL Server (Syu)",
-            get_mssql_connection,
-            "SELECT DB_NAME() AS database_name"
-        )
-    ]
+def test_mysql_connection():
+    with get_mysql() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT DATABASE()")
+            assert cursor.fetchone()[0]
 
-    results = []
 
-    for name, connection_function, query in databases:
-        result = test_database(
-            name,
-            connection_function,
-            query
-        )
+def test_oracle_connection():
+    with get_oracle() as conn:
+        with conn.cursor() as cursor:
+            cursor.execute("SELECT SYS_CONTEXT('USERENV', 'DB_NAME') FROM DUAL")
+            assert cursor.fetchone()[0]
 
-        results.append((name, result))
 
-    print("\n" + "=" * 50)
-    print("CONNECTION SUMMARY")
-    print("=" * 50)
-
-    for name, result in results:
-        status = "CONNECTED" if result else "FAILED"
-        print(f"{name}: {status}")
-
-    print("Module 4 - PostgreSQL (Idham): SKIPPED")
-
-    successful = sum(result for _, result in results)
-
-    print(f"\nSuccessful connections: {successful}/{len(databases)}")
+def test_sqlserver_connection():
+    with get_sqlserver() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT DB_NAME()")
+        assert cursor.fetchone()[0]
+        cursor.close()

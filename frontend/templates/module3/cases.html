@@ -1,0 +1,112 @@
+{% extends "base_app.html" %}
+{% block breadcrumb %}Module 3 / Fraud Cases{% endblock %}
+{% block page_title %}Fraud Cases (Module 3){% endblock %}
+{% block page_subtitle %}Case &amp; Investigation Management &middot; Syu (SQL Server){% endblock %}
+
+{% block content %}
+{% if data_source == "demo" %}
+<div class="demo-mode-banner">
+    <div class="banner-left">
+        <i data-lucide="flask-conical"></i>
+        <div>
+            <strong>DEMO MODE &mdash; Sample Data Only.</strong>
+            {{ mode_note or "Displaying Syu's sample cases. Live SQL Server queries are preserved for later integration." }}
+        </div>
+    </div>
+    <span class="demo-badge">Demo Data</span>
+</div>
+{% else %}
+<div style="margin-bottom:16px;display:flex;justify-content:flex-end;">
+    <span class="live-badge">Live SQL Server</span>
+</div>
+{% endif %}
+
+<section class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-top"><span>Total Cases</span><div class="stat-icon blue"><i data-lucide="folder"></i></div></div>
+        <h2>{{ total_cases }}</h2>
+        <p class="stat-note">All registered cases</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Open Cases</span><div class="stat-icon amber"><i data-lucide="clock"></i></div></div>
+        <h2>{{ open_cases }}</h2>
+        <p class="stat-note">Awaiting investigation</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Under Investigation</span><div class="stat-icon violet"><i data-lucide="search"></i></div></div>
+        <h2>{{ investigating_cases }}</h2>
+        <p class="stat-note">Currently being investigated</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Closed Cases</span><div class="stat-icon" style="background:#DCFCE7;color:#16A34A;"><i data-lucide="check-circle"></i></div></div>
+        <h2>{{ closed_cases }}</h2>
+        <p class="stat-note">Investigation completed</p>
+    </div>
+</section>
+
+<section class="panel">
+    <div class="toolbar">
+        <div class="toolbar-filters">
+            <input type="search" id="caseSearch" placeholder="Search case ID or case title...">
+            <select id="caseStatusFilter" aria-label="Filter case status">
+                <option value="">All Statuses</option>
+                <option value="Open">Open</option>
+                <option value="Under Investigation">Under Investigation</option>
+                <option value="Closed">Closed</option>
+            </select>
+            <a href="/module3/investigation-progress" class="btn btn-secondary">
+                <i data-lucide="clipboard-list"></i> Investigation Progress
+            </a>
+        </div>
+        <a href="/module3/cases/new" class="btn btn-primary">
+            <i data-lucide="plus"></i> Create New Case
+        </a>
+    </div>
+
+    <div class="table-wrapper">
+        <table class="data-table" id="casesTable">
+            <thead>
+                <tr>
+                    <th>Case ID</th>
+                    <th>Case Title</th>
+                    <th>Related Report</th>
+                    <th>Date Opened</th>
+                    <th>Investigator</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for case in cases | default([], true) %}
+                {% set st = (case.STATUS or '') | lower %}
+                <tr>
+                    <td class="id-cell">{{ case.CASE_ID }}</td>
+                    <td class="wrap-cell"><strong>{{ case.CASE_TITLE }}</strong></td>
+                    <td>{{ case.REPORT_ID }}</td>
+                    <td>{{ case.DATE_OPENED }}</td>
+                    <td>{{ case.INVESTIGATOR | default('Unassigned', true) }}</td>
+                    <td>
+                        <span class="pill {% if 'closed' in st %}m3-status-closed{% elif 'investigat' in st %}m3-status-investigating{% else %}m3-status-open{% endif %}">
+                            {{ case.STATUS }}
+                        </span>
+                    </td>
+                    <td>
+                        <a href="/module3/cases/{{ case.CASE_ID }}" class="btn btn-secondary btn-sm">
+                            <i data-lucide="eye"></i> View Details
+                        </a>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="7" class="empty-state">No fraud cases available.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/module3/js/module.js"></script>
+{% endblock %}

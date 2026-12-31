@@ -1,357 +1,246 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Dashboard | FraudShieldMY</title>
+{% extends "base_app.html" %}
+{% block breadcrumb %}Admin Dashboard{% endblock %}
+{% block page_title %}Admin Dashboard{% endblock %}
+{% block page_subtitle %}Live Oracle overview for Module 1 (User &amp; Fraud Risk) and Module 4 (Evidence Management).{% endblock %}
 
-    <link rel="stylesheet" href="/static/css/dashboard.css">
-    <script src="https://unpkg.com/lucide@latest"></script>
-</head>
+{% block content %}
+<section class="welcome-banner">
+    <div>
+        <span class="welcome-tag">ADMINISTRATOR PANEL</span>
+        <h2>Welcome back, {{ user.full_name }}!</h2>
+        <p>Central FraudShieldMY console connecting all five project modules.</p>
+    </div>
+    <div class="welcome-icon"><i data-lucide="shield-check"></i></div>
+</section>
 
-<body>
-<div class="app-container">
+<section class="section-heading">
+    <div>
+        <h2>All FraudShieldMY Modules</h2>
+        <p>Direct access to integrated modules across the four-database architecture</p>
+    </div>
+</section>
 
-    <!-- SIDEBAR -->
-    <aside class="sidebar">
-        <div class="brand">
-            <div class="brand-icon"><i data-lucide="shield-check"></i></div>
-            <div>
-                <h2>FraudShield<span>MY</span></h2>
-                <small>SCAM MANAGEMENT SYSTEM</small>
-            </div>
+<section class="module-hub-grid">
+    <a href="/manage/users" class="module-hub-card">
+        <div class="module-hub-top">
+            <div class="stat-icon blue"><i data-lucide="users"></i></div>
+            <span class="live-badge">Oracle</span>
         </div>
+        <h4>1. User Management &amp; Fraud Risk</h4>
+        <small>Sara &middot; Users, Staff, Entities &amp; Requests</small>
+    </a>
 
-        <div class="nav-label">MAIN MENU</div>
-
-        <nav class="navigation">
-            <a href="/" class="nav-item active">
-                <i data-lucide="layout-dashboard"></i>
-                <span>Dashboard</span>
-            </a>
-
-            <a href="#" class="nav-item">
-                <i data-lucide="users"></i>
-                <span>User Management</span>
-            </a>
-
-            <a href="#" class="nav-item">
-                <i data-lucide="file-warning"></i>
-                <span>Fraud Reports</span>
-            </a>
-
-            <a href="#" class="nav-item">
-                <i data-lucide="search-check"></i>
-                <span>Verification</span>
-            </a>
-
-            <a href="#" class="nav-item">
-                <i data-lucide="folder-search"></i>
-                <span>Case Investigation</span>
-            </a>
-
-            <a href="#" class="nav-item">
-                <i data-lucide="paperclip"></i>
-                <span>Evidence Management</span>
-            </a>
-
-            <a href="#" class="nav-item">
-                <i data-lucide="chart-no-axes-combined"></i>
-                <span>Analytics & Reports</span>
-            </a>
-        </nav>
-
-        <div class="sidebar-bottom">
-            <a href="#" class="nav-item">
-                <i data-lucide="settings"></i>
-                <span>Settings</span>
-            </a>
-
-            <a href="#" class="nav-item logout">
-                <i data-lucide="log-out"></i>
-                <span>Logout</span>
-            </a>
-
-            <div class="sidebar-footer">
-                <div class="avatar">SA</div>
-                <div>
-                    <strong>System Admin</strong>
-                    <small>Administrator</small>
-                </div>
-            </div>
+    <div class="module-hub-card disabled" aria-disabled="true">
+        <div class="module-hub-top">
+            <div class="stat-icon amber"><i data-lucide="file-warning"></i></div>
+            <span class="module-pending-tag">Pending</span>
         </div>
-    </aside>
+        <h4>2. Fraud Incident Reporting</h4>
+        <small>Adlina &middot; MySQL (Pending Integration)</small>
+    </div>
 
+    <a href="/module3/cases" class="module-hub-card">
+        <div class="module-hub-top">
+            <div class="stat-icon violet"><i data-lucide="folder-kanban"></i></div>
+            <span class="demo-badge">Demo</span>
+        </div>
+        <h4>3. Case &amp; Investigation</h4>
+        <small>Syu &middot; SQL Server (Demo Mode)</small>
+    </a>
 
-    <!-- MAIN CONTENT -->
-    <main class="main-content">
+    <a href="/manage/evidence" class="module-hub-card">
+        <div class="module-hub-top">
+            <div class="stat-icon" style="background:#CCFBF1;color:#0F766E;"><i data-lucide="paperclip"></i></div>
+            <span class="live-badge">Oracle</span>
+        </div>
+        <h4>4. Evidence Management</h4>
+        <small>Sara / Idham &middot; Types &amp; Uploads</small>
+    </a>
 
-        <header class="topbar">
+    <a href="/module5/analytics" class="module-hub-card">
+        <div class="module-hub-top">
+            <div class="stat-icon red"><i data-lucide="chart-column"></i></div>
+            <span class="demo-badge">Demo</span>
+        </div>
+        <h4>5. Fraud Analytics &amp; Alerts</h4>
+        <small>Airel &middot; PostgreSQL (Demo Mode)</small>
+    </a>
+</section>
+
+<section class="section-heading">
+    <div>
+        <h2>Live System Overview</h2>
+        <p>Counts loaded directly from Oracle Database</p>
+    </div>
+    <button class="btn btn-secondary btn-sm" id="refreshStatsBtn" type="button">
+        <i data-lucide="refresh-cw"></i> Refresh
+    </button>
+</section>
+
+<section class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-top"><span>Registered Users</span><div class="stat-icon blue"><i data-lucide="users"></i></div></div>
+        <h2 id="statUsers">&mdash;</h2>
+        <p class="stat-note" id="statActiveUsers">Loading active accounts...</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Staff Accounts</span><div class="stat-icon violet"><i data-lucide="user-cog"></i></div></div>
+        <h2 id="statStaff">&mdash;</h2>
+        <p class="stat-note" id="statStaffBreakdown">Admins &amp; Investigators</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Pending Verifications</span><div class="stat-icon amber"><i data-lucide="clock"></i></div></div>
+        <h2 id="statPending">&mdash;</h2>
+        <p class="stat-note" id="statTotalReq">Awaiting review</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Evidence Records</span><div class="stat-icon red"><i data-lucide="paperclip"></i></div></div>
+        <h2 id="statEvidence">&mdash;</h2>
+        <p class="stat-note" id="statEvTypes">Across evidence categories</p>
+    </div>
+</section>
+
+<section class="content-grid">
+    <div class="panel">
+        <div class="panel-header">
             <div>
-                <div class="breadcrumb">Main Menu / <strong>Dashboard</strong></div>
-                <h1>Admin Dashboard</h1>
-                <p>Monitor and manage scam reports across FraudShieldMY.</p>
+                <h3>Suspicious Entities by Type</h3>
+                <p>Live distribution from Oracle SUSPICIOUS table</p>
             </div>
+            <a href="/manage/suspicious" class="view-all">Manage entities &rarr;</a>
+        </div>
+        <div id="entityBreakdown" class="category-list">
+            <div class="loading-state"><div class="spinner"></div>Loading breakdown...</div>
+        </div>
+    </div>
 
-            <div class="topbar-right">
-                <div class="system-status">
-                   <div class="system-status">
-    <span class="status-dot"></span>
-    System Online
-</div>
-
-<div class="live-clock" id="liveClock"></div>
-                <button class="icon-button" type="button" aria-label="Notifications">
-                    <i data-lucide="bell"></i>
-                </button>
-                <div class="top-avatar">SA</div>
-            </div>
-        </header>
-
-
-        <!-- WELCOME -->
-        <section class="welcome-banner">
+    <div class="panel">
+        <div class="panel-header">
             <div>
-                <span class="welcome-tag">ADMINISTRATOR PANEL</span>
-                <h2>Welcome back, Admin!</h2>
-                <p>Here is an overview of your scam monitoring and management system.</p>
+                <h3>Four-Database Health</h3>
+                <p>Live connectivity status across team modules</p>
             </div>
-            <div class="welcome-icon">
-                <i data-lucide="shield-check"></i>
-            </div>
-        </section>
+            <button class="btn btn-secondary btn-sm" id="checkDbBtn" type="button">Check DBs</button>
+        </div>
+        <div id="dbHealthList" class="category-list">
+            <div class="empty-state" style="padding:20px;">Click <strong>Check DBs</strong> to test Oracle, MySQL, PostgreSQL, and SQL Server.</div>
+        </div>
+    </div>
+</section>
 
+<section class="panel reports-panel">
+    <div class="panel-header">
+        <div>
+            <h3>Recent Verification Requests</h3>
+            <p>Latest submitted verification requests in Oracle</p>
+        </div>
+        <a href="/manage/verifications" class="view-all">View all requests &rarr;</a>
+    </div>
+    <div class="table-wrapper" id="recentVerifications">
+        <div class="loading-state"><div class="spinner"></div>Loading verification requests...</div>
+    </div>
+</section>
+{% endblock %}
 
-        <!-- STATISTICS -->
-        <section class="section-heading">
-            <div>
-                <h2>System Overview</h2>
-                <p>Key statistics from across the platform</p>
-            </div>
-            <span class="demo-label">DEMO DATA</span>
-        </section>
+{% block scripts %}
+<script>
+async function loadAdminDashboard() {
+    try {
+        const stats = await FS.apiFetch("/api/dashboard/stats");
+        document.getElementById("statUsers").textContent = stats.total_users;
+        document.getElementById("statActiveUsers").textContent = `${stats.active_users} active accounts`;
+        document.getElementById("statStaff").textContent = stats.total_staff;
+        document.getElementById("statStaffBreakdown").textContent = `${stats.admins} admins · ${stats.investigators} investigators`;
+        document.getElementById("statPending").textContent = stats.pending_requests;
+        document.getElementById("statTotalReq").textContent = `${stats.total_requests} total requests`;
+        document.getElementById("statEvidence").textContent = stats.total_evidence;
+        document.getElementById("statEvTypes").textContent = `${stats.total_evidence_types} evidence types`;
 
-        <section class="stats-grid">
+        const breakdown = document.getElementById("entityBreakdown");
+        if (!stats.suspicious_by_type.length) {
+            breakdown.innerHTML = '<div class="empty-state" style="padding:18px;">No suspicious entities recorded yet.</div>';
+        } else {
+            const total = stats.total_suspicious || 1;
+            const colors = ["fill-blue", "fill-violet", "fill-cyan", "fill-amber", "fill-green"];
+            breakdown.innerHTML = stats.suspicious_by_type.map((row, idx) => {
+                const pct = Math.round((row.count / total) * 100);
+                return `
+                    <div class="category-row">
+                        <div class="category-info">
+                            <span>${FS.escapeHtml(String(row.type).replace(/_/g, " "))}</span>
+                            <strong>${row.count} (${pct}%)</strong>
+                        </div>
+                        <div class="progress-track">
+                            <div class="progress-fill ${colors[idx % colors.length]}" style="width:${pct}%"></div>
+                        </div>
+                    </div>`;
+            }).join("");
+        }
+    } catch (err) {
+        FS.toast(err.message, "error");
+    }
 
-            <div class="stat-card">
-                <div class="stat-top">
-                    <span>Total Reports</span>
-                    <div class="stat-icon blue"><i data-lucide="file-text"></i></div>
-                </div>
-                <h2>1,284</h2>
-                <p class="stat-note">All submitted scam reports</p>
-            </div>
+    try {
+        const reqs = await FS.apiFetch("/verification-requests");
+        const container = document.getElementById("recentVerifications");
+        const rows = (reqs.records || []).slice(0, 6);
+        if (!rows.length) {
+            container.innerHTML = '<div class="empty-state">No verification requests submitted yet.</div>';
+            return;
+        }
+        container.innerHTML = `
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Request ID</th>
+                        <th>Report ID (MySQL)</th>
+                        <th>Assigned Staff</th>
+                        <th>Status</th>
+                        <th>Verified Date</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${rows.map(r => `
+                        <tr>
+                            <td class="id-cell">#VR-${r.request_id}</td>
+                            <td>#${FS.escapeHtml(r.report_id)}</td>
+                            <td>${FS.escapeHtml(r.staff_name || `Staff #${r.staff_id}`)}</td>
+                            <td>${FS.statusPill(r.request_status)}</td>
+                            <td>${FS.formatDateTime(r.verified_date)}</td>
+                        </tr>`).join("")}
+                </tbody>
+            </table>`;
+    } catch (err) {
+        document.getElementById("recentVerifications").innerHTML =
+            `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+    }
+}
 
-            <div class="stat-card">
-                <div class="stat-top">
-                    <span>Pending Verification</span>
-                    <div class="stat-icon amber"><i data-lucide="clock"></i></div>
-                </div>
-                <h2>86</h2>
-                <p class="stat-note">Awaiting verification</p>
-            </div>
-
-            <div class="stat-card">
-                <div class="stat-top">
-                    <span>Active Investigations</span>
-                    <div class="stat-icon violet"><i data-lucide="search"></i></div>
-                </div>
-                <h2>42</h2>
-                <p class="stat-note">Currently being investigated</p>
-            </div>
-
-            <div class="stat-card">
-                <div class="stat-top">
-                    <span>Verified Suspicious Entities</span>
-                    <div class="stat-icon red"><i data-lucide="shield-alert"></i></div>
-                </div>
-                <h2>316</h2>
-                <p class="stat-note">Confirmed suspicious records</p>
-            </div>
-
-        </section>
-
-
-        <!-- CHARTS -->
-        <section class="content-grid">
-
-            <div class="panel category-panel">
-                <div class="panel-header">
+async function checkAllDatabases() {
+    const el = document.getElementById("dbHealthList");
+    el.innerHTML = '<div class="loading-state"><div class="spinner"></div>Checking all 4 databases...</div>';
+    try {
+        const data = await FS.apiFetch("/db/health/all");
+        el.innerHTML = Object.entries(data.databases || {}).map(([name, info]) => {
+            const ok = info.status === "Connected";
+            return `
+                <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid #E2E8F0;border-radius:8px;background:#F8FAFC;">
                     <div>
-                        <h3>Scam Categories</h3>
-                        <p>Distribution of reported scam types</p>
+                        <strong style="font-size:12px;">${FS.escapeHtml(name)}</strong>
+                        <small style="display:block;font-size:10.5px;color:#64748B;">${FS.escapeHtml(info.message)}</small>
                     </div>
-                    <i data-lucide="chart-pie"></i>
-                </div>
+                    <span class="pill ${ok ? 'pill-green' : 'pill-red'}">${FS.escapeHtml(info.status)}</span>
+                </div>`;
+        }).join("");
+    } catch (err) {
+        el.innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+    }
+}
 
-                <div class="category-list">
-                    <div class="category-row">
-                        <div class="category-info">
-                            <span>Online Shopping Scam</span>
-                            <strong>35%</strong>
-                        </div>
-                        <div class="progress-track">
-                            <div class="progress-fill fill-blue" style="width:35%"></div>
-                        </div>
-                    </div>
-
-                    <div class="category-row">
-                        <div class="category-info">
-                            <span>Investment Scam</span>
-                            <strong>25%</strong>
-                        </div>
-                        <div class="progress-track">
-                            <div class="progress-fill fill-violet" style="width:25%"></div>
-                        </div>
-                    </div>
-
-                    <div class="category-row">
-                        <div class="category-info">
-                            <span>Job Scam</span>
-                            <strong>20%</strong>
-                        </div>
-                        <div class="progress-track">
-                            <div class="progress-fill fill-cyan" style="width:20%"></div>
-                        </div>
-                    </div>
-
-                    <div class="category-row">
-                        <div class="category-info">
-                            <span>Phishing Scam</span>
-                            <strong>12%</strong>
-                        </div>
-                        <div class="progress-track">
-                            <div class="progress-fill fill-amber" style="width:12%"></div>
-                        </div>
-                    </div>
-
-                    <div class="category-row">
-                        <div class="category-info">
-                            <span>Others</span>
-                            <strong>8%</strong>
-                        </div>
-                        <div class="progress-track">
-                            <div class="progress-fill fill-green" style="width:8%"></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-
-            <div class="panel verification-panel">
-                <div class="panel-header">
-                    <div>
-                        <h3>Verification Status</h3>
-                        <p>Current verification workload</p>
-                    </div>
-                    <i data-lucide="clipboard-check"></i>
-                </div>
-
-                <div class="status-summary">
-                    <div class="status-number">
-                        <h2>86</h2>
-                        <span>Pending requests</span>
-                    </div>
-                    <div class="status-number">
-                        <h2>316</h2>
-                        <span>Verified entities</span>
-                    </div>
-                </div>
-
-                <div class="status-message">
-                    <i data-lucide="info"></i>
-                    <span>Demo figures. Live verification records will appear here after database integration.</span>
-                </div>
-            </div>
-
-        </section>
-
-
-        <!-- RECENT REPORTS -->
-        <section class="panel reports-panel">
-            <div class="panel-header">
-                <div>
-                    <h3>Recent Scam Reports</h3>
-                    <p>Latest reports submitted to the system</p>
-                </div>
-                <a href="#" class="view-all">View all reports →</a>
-            </div>
-
-
-            <div class="table-tools">
-    <input
-        type="search"
-        id="reportSearch"
-        placeholder="Search report ID or scam category..."
-        aria-label="Search scam reports"
-    >
-
-    <select id="statusFilter" aria-label="Filter by status">
-        <option value="">All Statuses</option>
-        <option value="pending">Pending</option>
-        <option value="verified">Verified</option>
-        <option value="investigating">Investigating</option>
-    </select>
-</div>
-
-            <div class="table-wrapper">
-                <table>
-                    <thead>
-                        <tr>
-                            <th>REPORT ID</th>
-                            <th>SCAM CATEGORY</th>
-                            <th>DATE SUBMITTED</th>
-                            <th>STATUS</th>
-                            <th>PRIORITY</th>
-                        </tr>
-                    </thead>
-
-                    <tbody>
-                        <tr>
-                            <td>#FS-1024</td>
-                            <td>Online Shopping</td>
-                            <td>11 Dec 2026</td>
-                            <td><span class="badge pending">Pending</span></td>
-                            <td><span class="priority high">High</span></td>
-                        </tr>
-
-                        <tr>
-                            <td>#FS-1023</td>
-                            <td>Investment Scam</td>
-                            <td>10 Dec 2026</td>
-                            <td><span class="badge verified">Verified</span></td>
-                            <td><span class="priority high">High</span></td>
-                        </tr>
-
-                        <tr>
-                            <td>#FS-1022</td>
-                            <td>Job Scam</td>
-                            <td>10 Dec 2026</td>
-                            <td><span class="badge investigating">Investigating</span></td>
-                            <td><span class="priority medium">Medium</span></td>
-                        </tr>
-
-                        <tr>
-                            <td>#FS-1021</td>
-                            <td>Phishing</td>
-                            <td>09 Dec 2026</td>
-                            <td><span class="badge pending">Pending</span></td>
-                            <td><span class="priority low">Low</span></td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-        </section>
-
-
-        <footer class="page-footer">
-            <span>© 2026 FraudShieldMY. All rights reserved.</span>
-            <span>Fraud Risk and Entity Verification System</span>
-        </footer>
-
-    </main>
-</div>
-
-<script src="/static/js/dashboard.js"></script>
-</body>
-</html>
+document.addEventListener("DOMContentLoaded", () => {
+    loadAdminDashboard();
+    document.getElementById("refreshStatsBtn").addEventListener("click", loadAdminDashboard);
+    document.getElementById("checkDbBtn").addEventListener("click", checkAllDatabases);
+});
+</script>
+{% endblock %}

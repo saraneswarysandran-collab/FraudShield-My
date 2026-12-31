@@ -1,0 +1,128 @@
+{% extends "base_app.html" %}
+{% block breadcrumb %}User Dashboard{% endblock %}
+{% block page_title %}Welcome, {{ user.full_name }}{% endblock %}
+{% block page_subtitle %}Check verified suspicious entities and submit fraud verification requests.{% endblock %}
+
+{% block content %}
+<section class="welcome-banner">
+    <div>
+        <span class="welcome-tag">PUBLIC USER PORTAL</span>
+        <h2>Stay Safe Online with FraudShieldMY</h2>
+        <p>Search verified Malaysian scam identifiers before transferring money or sharing personal details.</p>
+    </div>
+    <div class="welcome-icon"><i data-lucide="shield-check"></i></div>
+</section>
+
+<section class="content-grid">
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h3>Quick Scam Entity Check</h3>
+                <p>Lookup verified phone numbers, bank accounts, or websites</p>
+            </div>
+            <i data-lucide="search"></i>
+        </div>
+        <form id="quickSearchForm" class="app-form">
+            <div class="inline-check-row">
+                <input type="search" id="quickQuery" placeholder="e.g. +6012, 162012345678, or scam-site.my">
+                <button type="submit" class="btn btn-primary">Search</button>
+            </div>
+        </form>
+        <div id="quickSearchResults" style="margin-top:16px;">
+            <div class="empty-state" style="padding:18px;">Enter a phone number, bank account, or website above to check.</div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h3>Your Actions</h3>
+                <p>Self-service features available for your account</p>
+            </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+            <a href="/manage/suspicious" class="btn btn-secondary" style="justify-content:flex-start;"><i data-lucide="shield-alert"></i> Browse Verified Suspicious Entities</a>
+            <a href="/manage/verifications" class="btn btn-primary" style="justify-content:flex-start;"><i data-lucide="search-check"></i> Submit Verification Request</a>
+            <a href="/profile" class="btn btn-secondary" style="justify-content:flex-start;"><i data-lucide="user-circle"></i> Edit My Profile &amp; Password</a>
+        </div>
+        <div class="info-banner blue" style="margin-top:18px;margin-bottom:0;">
+            <i data-lucide="info"></i>
+            <span>For privacy and security, public accounts can only view their own profile, session-submitted requests, and verified suspicious entities.</span>
+        </div>
+    </div>
+</section>
+
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h3>My Submitted Verification Requests</h3>
+            <p>Requests submitted during your current session</p>
+        </div>
+        <a href="/manage/verifications" class="view-all">Submit new request &rarr;</a>
+    </div>
+    <div id="myReqBox">
+        <div class="loading-state"><div class="spinner"></div>Loading...</div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById("quickSearchForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const q = document.getElementById("quickQuery").value.trim();
+    const out = document.getElementById("quickSearchResults");
+    out.innerHTML = '<div class="loading-state" style="padding:16px;"><div class="spinner"></div>Searching...</div>';
+    try {
+        const res = await FS.apiFetch(`/suspicious?search=${encodeURIComponent(q)}`);
+        if (!res.records.length) {
+            out.innerHTML = '<div class="empty-state" style="padding:16px;">No verified suspicious entities matched your query.</div>';
+            return;
+        }
+        out.innerHTML = res.records.slice(0, 5).map(r => `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;margin-bottom:8px;">
+                <div>
+                    <strong style="font-size:12.5px;color:#991B1B;">${FS.escapeHtml(r.suspicious_value)}</strong>
+                    <small style="display:block;font-size:10.5px;color:#64748B;">${FS.escapeHtml(r.suspicious_type.replace(/_/g, " "))}</small>
+                </div>
+                ${FS.statusPill(r.risk_level || "VERIFIED")}
+            </div>`).join("");
+    } catch (err) {
+        out.innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+    }
+});
+
+document.addEventListener("DOMContentLoaded", async () => {
+    try {
+        const res = await FS.apiFetch("/verification-requests/mine");
+        const box = document.getElementById("myReqBox");
+        if (!res.records.length) {
+            box.innerHTML = '<div class="empty-state" style="padding:22px;">No verification requests submitted in this session yet.</div>';
+            return;
+        }
+        box.innerHTML = `
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Request ID</th>
+                        <th>Report ID</th>
+                        <th>Status</th>
+                        <th>Notes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${res.records.map(r => `
+                        <tr>
+                            <td class="id-cell">#VR-${r.request_id}</td>
+                            <td>#${FS.escapeHtml(r.report_id)}</td>
+                            <td>${FS.statusPill(r.request_status)}</td>
+                            <td class="wrap-cell">${FS.escapeHtml(r.verification_notes || "—")}</td>
+                        </tr>`).join("")}
+                </tbody>
+            </table>`;
+    } catch (err) {
+        document.getElementById("myReqBox").innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+    }
+});
+</script>
+{% endblock %}

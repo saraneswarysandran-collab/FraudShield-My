@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title or "FraudShieldMY" }}</title>
+    <link rel="stylesheet" href="/static/css/dashboard.css">
+    <link rel="stylesheet" href="/static/css/tables.css">
+    <link rel="stylesheet" href="/static/css/forms.css">
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/modules_compat.css">
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+{% set role = user.role if user else "USER" %}
+{% set initials = ((user.full_name or user.username or "FS")[:2] | upper) if user else "FS" %}
+{% set dashboard_href = "/admin/dashboard" if role == "ADMIN" else ("/investigator/dashboard" if role == "INVESTIGATOR" else "/user/dashboard") %}
+<div class="app-container">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+        <a href="{{ dashboard_href }}" class="brand" style="text-decoration:none;color:white;">
+            <div class="brand-icon"><i data-lucide="shield-check"></i></div>
+            <div>
+                <h2>FraudShield<span>MY</span></h2>
+                <small>SCAM MANAGEMENT SYSTEM</small>
+            </div>
+        </a>
+
+        <div class="nav-label">MAIN MENU</div>
+
+        <nav class="navigation">
+
+    <!-- OVERVIEW -->
+    <div class="nav-group">
+        <div class="nav-label">OVERVIEW</div>
+
+        <a href="/" class="nav-item {% if active_page == 'dashboard' %}active{% endif %}">
+            <i data-lucide="layout-dashboard"></i>
+            <span>Dashboard</span>
+        </a>
+    </div>
+
+    {% if role == "ADMIN" %}
+    <!-- ADMINISTRATION -->
+    <div class="nav-group">
+        <div class="nav-label">ADMINISTRATION</div>
+
+        <a href="/manage/users" class="nav-item {% if active_page == 'users' %}active{% endif %}">
+            <i data-lucide="users"></i>
+            <span>User Management</span>
+        </a>
+
+        <a href="/manage/staff" class="nav-item {% if active_page == 'staff' %}active{% endif %}">
+            <i data-lucide="user-cog"></i>
+            <span>Staff Management</span>
+        </a>
+    </div>
+    {% endif %}
+
+    {% if role in ["ADMIN", "INVESTIGATOR"] %}
+
+    <!-- MODULE 1 -->
+    <div class="nav-group module-one">
+        <div class="nav-label">
+            <span class="module-index">01</span>
+            ENTITY VERIFICATION
+        </div>
+
+        <a href="/manage/suspicious"
+           class="nav-item {% if active_page == 'suspicious' %}active{% endif %}">
+            <i data-lucide="shield-alert"></i>
+            <span>Suspicious Entities</span>
+        </a>
+
+        <a href="/manage/verifications"
+   class="nav-item {% if active_page == 'verifications' %}active{% endif %}">
+    <i data-lucide="badge-check"></i>
+    <span>Verification Requests</span>
+</a>
+    </div>
+
+    <!-- MODULE 2 -->
+    <div class="nav-group module-two">
+        <div class="nav-label">
+            <span class="module-index">02</span>
+            FRAUD REPORTING
+        </div>
+
+        <a href="/module2/reports"
+           class="nav-item {% if active_page == 'm2_reports' %}active{% endif %}">
+            <i data-lucide="file-warning"></i>
+            <span>Fraud Reports</span>
+        </a>
+
+        <a href="/module2/categories"
+           class="nav-item {% if active_page == 'm2_categories' %}active{% endif %}">
+            <i data-lucide="tags"></i>
+            <span>Fraud Categories</span>
+        </a>
+    </div>
+
+    <!-- MODULE 3 -->
+    <div class="nav-group module-three">
+        <div class="nav-label">
+            <span class="module-index">03</span>
+            CASE MANAGEMENT
+        </div>
+
+        <a href="/module3/cases"
+           class="nav-item {% if active_page == 'm3_cases' %}active{% endif %}">
+            <i data-lucide="folder-kanban"></i>
+            <span>Fraud Cases</span>
+        </a>
+
+        <a href="/module3/investigation-progress"
+           class="nav-item {% if active_page == 'm3_progress' %}active{% endif %}">
+            <i data-lucide="clipboard-list"></i>
+            <span>Case Progress</span>
+        </a>
+    </div>
+
+    <!-- MODULE 4 -->
+    <div class="nav-group module-four">
+        <div class="nav-label">
+            <span class="module-index">04</span>
+            EVIDENCE MANAGEMENT
+        </div>
+
+        <a href="/manage/evidence-types"
+           class="nav-item {% if active_page == 'evidence_types' %}active{% endif %}">
+            <i data-lucide="tags"></i>
+            <span>Evidence Types</span>
+        </a>
+
+        <a href="/manage/evidence"
+           class="nav-item {% if active_page == 'evidence' %}active{% endif %}">
+            <i data-lucide="paperclip"></i>
+            <span>Evidence Records</span>
+        </a>
+    </div>
+
+    <!-- MODULE 5 -->
+    <div class="nav-group module-five">
+        <div class="nav-label">
+            <span class="module-index">05</span>
+            ANALYTICS & MONITORING
+        </div>
+
+        <a href="/module5/analytics"
+           class="nav-item {% if active_page == 'm5_analytics' %}active{% endif %}">
+            <i data-lucide="chart-column"></i>
+            <span>Fraud Analytics</span>
+        </a>
+
+        <a href="/module5/fraud-analysis"
+           class="nav-item {% if active_page == 'm5_analysis' %}active{% endif %}">
+            <i data-lucide="chart-no-axes-combined"></i>
+            <span>Fraud Analysis</span>
+        </a>
+
+        <a href="/module5/notifications"
+           class="nav-item {% if active_page == 'm5_alerts' %}active{% endif %}">
+            <i data-lucide="bell-ring"></i>
+            <span>Alert Management</span>
+        </a>
+    </div>
+
+    {% endif %}
+
+</nav>
+
+        <div class="sidebar-bottom">
+
+            <a href="/profile" class="nav-item {% if active_page == 'profile' %}active{% endif %}">
+                <i data-lucide="user-circle"></i>
+                <span>My Profile</span>
+            </a>
+
+            <form action="/logout" method="POST" style="margin:0;">
+                <button type="submit" class="nav-item logout" style="width:100%;background:none;border:none;cursor:pointer;text-align:left;">
+                    <i data-lucide="log-out"></i>
+                    <span>Logout</span>
+                </button>
+            </form>
+
+            <div class="sidebar-footer">
+                <div class="avatar">{{ initials }}</div>
+                <div style="min-width:0;">
+                    <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ user.full_name if user else "Guest" }}</strong>
+                    <small>{{ role | replace("_", " ") | title }}</small>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content">
+        <header class="topbar">
+            <div>
+                <div class="breadcrumb">FraudShieldMY / <strong>{% block breadcrumb %}Dashboard{% endblock %}</strong></div>
+                <h1>{% block page_title %}Dashboard{% endblock %}</h1>
+                <p>{% block page_subtitle %}Online scam monitoring, verification and evidence management.{% endblock %}</p>
+            </div>
+
+            <div class="topbar-right">
+                <a href="/" class="btn btn-secondary btn-sm" title="Return to public homepage">
+                    <i data-lucide="home"></i> Main Page
+                </a>
+                <div class="system-status">
+                    <span class="status-dot"></span>
+                    <span>System Online</span>
+                </div>
+                <div class="live-clock" id="liveClock"></div>
+                <a href="/profile" class="top-avatar" title="My Profile" style="text-decoration:none;">{{ initials }}</a>
+            </div>
+        </header>
+
+        {% block content %}{% endblock %}
+
+        <footer class="page-footer">
+            <span>&copy; 2026 FraudShieldMY &middot; Universiti Teknikal Malaysia Melaka (UTeM)</span>
+            <span>Module 1 (Sara) &amp; Module 4 (Idham) &middot; Oracle Database</span>
+        </footer>
+    </main>
+</div>
+
+<div id="toastContainer" class="toast-container"></div>
+<script src="/static/js/main.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

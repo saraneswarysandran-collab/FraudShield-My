@@ -1,8 +1,10 @@
 import os
+from pathlib import Path
 import pymysql
 from dotenv import load_dotenv
 
-load_dotenv()
+BASE_DIR = Path(__file__).resolve().parents[2]
+load_dotenv(BASE_DIR / ".env")
 
 
 def get_connection():
@@ -12,5 +14,6 @@ def get_connection():
         user=os.getenv("MYSQL_USER"),
         password=os.getenv("MYSQL_PASSWORD"),
         database=os.getenv("MYSQL_DATABASE"),
-        cursorclass=pymysql.cursors.DictCursor
+        cursorclass=pymysql.cursors.DictCursor,
+        connect_timeout=int(os.getenv("MYSQL_CONNECT_TIMEOUT", 3))
     )

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title or "Register | FraudShieldMY" }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='css/auth.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+</head>
+<body class="{{ accent_class or '' }}">
+
+<div class="page-wrapper">
+
+    <!-- LEFT BRANDING PANEL -->
+    <section class="brand-panel">
+        <div class="brand-logo">
+            <div class="shield-icon">🛡</div>
+            <span>FraudShield<strong>MY</strong></span>
+        </div>
+
+        <div class="brand-content">
+            <span class="eyebrow">{{ eyebrow or "ACCOUNT REGISTRATION" }}</span>
+            <h1>
+                {% if portal_role == "ADMIN" %}
+                    Authorised<br>Admin <span>Access.</span>
+                {% elif portal_role == "INVESTIGATOR" %}
+                    Investigator<br>Team <span>Onboarding.</span>
+                {% else %}
+                    Join the Fight<br>Against <span>Scams.</span>
+                {% endif %}
+            </h1>
+            <p>
+                {% if portal_role == "ADMIN" %}
+                    Administrator registration is strictly protected and requires a valid administrator authorisation code configured by the system owner.
+                {% elif portal_role == "INVESTIGATOR" %}
+                    Investigator accounts require an official staff registration code to manage verification queues and digital evidence records.
+                {% else %}
+                    Create a free public account to look up verified suspicious entities and submit fraud verification requests.
+                {% endif %}
+            </p>
+        </div>
+
+        <div class="brand-bottom">
+            FRAUDSHIELDMY © 2026
+            <span>Universiti Teknikal Malaysia Melaka (UTeM)</span>
+        </div>
+    </section>
+
+    <!-- RIGHT REGISTRATION PANEL -->
+    <section class="login-panel" style="padding-top:34px;padding-bottom:58px;">
+        <div class="login-container" style="max-width:480px;">
+            <div class="mobile-logo">FraudShield<strong>MY</strong></div>
+            <a href="/" class="auth-back-link">&larr; Back to Home</a>
+
+            <div class="login-heading" style="margin-bottom:22px;">
+                <span class="welcome-label">{{ eyebrow or "REGISTRATION" }}</span>
+                <h2>{{ heading }}</h2>
+                <p>{{ subtitle }}</p>
+            </div>
+
+            {% if error %}
+                <div class="alert alert-error">{{ error }}</div>
+            {% endif %}
+
+            {% if success %}
+                <div class="alert alert-success">{{ success }}</div>
+            {% endif %}
+
+            <form action="{{ action_url }}" method="POST" data-validate-register>
+                <div class="form-group" style="margin-bottom:14px;">
+                    <label for="full_name">Full Name</label>
+                    <input type="text" id="full_name" name="full_name" required maxlength="100"
+                           placeholder="e.g. Aina Binti Rahman"
+                           value="{{ form_data.full_name or '' }}">
+                </div>
+
+                <div class="form-grid-2">
+                    <div class="form-group" style="margin-bottom:14px;">
+                        <label for="username">Username</label>
+                        <input type="text" id="username" name="username" required minlength="3" maxlength="50"
+                               placeholder="e.g. aina_rahman"
+                               value="{{ form_data.username or '' }}">
+                    </div>
+                    <div class="form-group" style="margin-bottom:14px;">
+                        <label for="email">Email Address</label>
+                        <input type="email" id="email" name="email" required maxlength="150"
+                               placeholder="name@example.my"
+                               value="{{ form_data.email or '' }}">
+                    </div>
+                </div>
+
+                {% if portal_role == "USER" %}
+                    <div class="form-group" style="margin-bottom:14px;">
+                        <label for="phone_number">Phone Number (optional)</label>
+                        <input type="text" id="phone_number" name="phone_number" maxlength="20"
+                               placeholder="+60 12-345 6789"
+                               value="{{ form_data.phone_number or '' }}">
+                    </div>
+                {% else %}
+                    <div class="form-grid-2">
+                        <div class="form-group" style="margin-bottom:14px;">
+                            <label for="department">Department</label>
+                            <input type="text" id="department" name="department" maxlength="100"
+                                   placeholder="e.g. Cyber Fraud Unit"
+                                   value="{{ form_data.department or '' }}">
+                        </div>
+                        <div class="form-group" style="margin-bottom:14px;">
+                            <label for="position">Position</label>
+                            <input type="text" id="position" name="position" maxlength="100"
+                                   placeholder="e.g. Senior Investigator"
+                                   value="{{ form_data.position or '' }}">
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom:14px;">
+                        <label for="registration_code">
+                            {% if portal_role == "ADMIN" %}Administrator{% else %}Investigator{% endif %} Registration Code
+                        </label>
+                        <input type="password" id="registration_code" name="registration_code" required
+                               placeholder="Enter authorised invite code">
+                        <span class="field-hint">Public users cannot register for this role without a valid code.</span>
+                    </div>
+                {% endif %}
+
+                <div class="form-grid-2">
+                    <div class="form-group" style="margin-bottom:14px;">
+                        <label for="password">Password</label>
+                        <input type="password" id="password" name="password" required minlength="8" maxlength="128"
+                               placeholder="Min 8 chars (letter + number)" autocomplete="new-password">
+                    </div>
+                    <div class="form-group" style="margin-bottom:14px;">
+                        <label for="confirm_password">Confirm Password</label>
+                        <input type="password" id="confirm_password" name="confirm_password" required minlength="8" maxlength="128"
+                               placeholder="Repeat password" autocomplete="new-password">
+                    </div>
+                </div>
+
+                <button type="submit" class="btn-login">
+                    Create {{ portal_role | title }} Account
+                    <span>→</span>
+                </button>
+            </form>
+
+            <div class="register-section" style="margin-top:20px;">
+                <p>Already have an account? <a href="{{ login_url }}">Sign in here</a></p>
+            </div>
+
+            <div class="portal-switch">
+                <a href="/register">User Sign Up</a>
+                <a href="/investigator/register">Investigator Sign Up</a>
+                <a href="/admin/register">Admin Sign Up</a>
+            </div>
+        </div>
+    </section>
+
+</div>
+
+<script src="/static/js/auth.js"></script>
+</body>
+</html>

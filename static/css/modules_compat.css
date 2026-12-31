@@ -1,0 +1,201 @@
+/* ==========================================================
+   FRAUDSHIELDMY - INTEGRATED MODULE 3 & 5 COMPATIBILITY CSS
+   Keeps teammate pages visually aligned with the central shell
+   without modifying original Module 3 or Module 5 CSS files.
+========================================================== */
+
+.demo-mode-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 13px 16px;
+    border-radius: 10px;
+    background: #FFFBEB;
+    border: 1px solid #FCD34D;
+    color: #92400E;
+    font-size: 12px;
+    margin-bottom: 20px;
+    line-height: 1.5;
+}
+
+.demo-mode-banner .banner-left {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.demo-mode-banner svg {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+.demo-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    background: #FEF3C7;
+    color: #B45309;
+    border: 1px solid #FCD34D;
+    white-space: nowrap;
+}
+
+.live-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    background: #DCFCE7;
+    color: #166534;
+    border: 1px solid #86EFAC;
+    white-space: nowrap;
+}
+
+.module-hub-grid {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 24px;
+}
+
+.module-hub-card {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 12px;
+    padding: 18px;
+    text-decoration: none;
+    color: inherit;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: 0.18s;
+}
+
+a.module-hub-card:hover {
+    border-color: #93C5FD;
+    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.08);
+    transform: translateY(-2px);
+}
+
+.module-hub-card.disabled {
+    opacity: 0.72;
+    cursor: not-allowed;
+    background: #F8FAFC;
+}
+
+.module-hub-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+.module-hub-card h4 {
+    font-size: 13px;
+    color: #0F172A;
+    line-height: 1.35;
+}
+
+.module-hub-card small {
+    font-size: 11px;
+    color: #64748B;
+}
+
+.module-pending-tag {
+    font-size: 9px;
+    font-weight: 700;
+    padding: 3px 7px;
+    border-radius: 999px;
+    background: #E2E8F0;
+    color: #475569;
+    text-transform: uppercase;
+}
+
+.nav-item.disabled-nav {
+    opacity: 0.52;
+    cursor: not-allowed;
+    pointer-events: none;
+}
+
+.nav-badge {
+    margin-left: auto;
+    font-size: 8px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: rgba(251, 191, 36, 0.22);
+    color: #FCD34D;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+
+.nav-badge.pending {
+    background: rgba(148, 163, 184, 0.22);
+    color: #CBD5E1;
+}
+
+/* Integrated chart panels (Module 5) */
+.m5-charts-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    margin-bottom: 22px;
+}
+
+.m5-chart-box {
+    position: relative;
+    height: 270px;
+    width: 100%;
+}
+
+.m3-status-open { background: #FEF3C7; color: #92400E; }
+.m3-status-investigating { background: #EDE9FE; color: #5B21B6; }
+.m3-status-closed { background: #DCFCE7; color: #166534; }
+.m3-status-pending { background: #FEF3C7; color: #92400E; }
+.m3-status-progress { background: #DBEAFE; color: #1E40AF; }
+.m3-status-completed { background: #DCFCE7; color: #166534; }
+
+.m5-alert-orange { background: #FEF3C7; color: #92400E; }
+.m5-alert-blue { background: #DBEAFE; color: #1E40AF; }
+.m5-alert-green { background: #DCFCE7; color: #166534; }
+
+@media (max-width: 1280px) {
+    .module-hub-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 900px) {
+    .m5-charts-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .module-hub-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 800px) {
+    .nav-badge {
+        display: none;
+    }
+}
+
+@media (max-width: 580px) {
+    .module-hub-grid {
+        grid-template-columns: 1fr;
+    }
+}

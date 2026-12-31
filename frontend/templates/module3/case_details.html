@@ -1,0 +1,128 @@
+{% extends "base_app.html" %}
+{% block breadcrumb %}Module 3 / Case Details{% endblock %}
+{% block page_title %}Case Details (Module 3){% endblock %}
+{% block page_subtitle %}View case information, assigned investigator, and current status &middot; Syu{% endblock %}
+
+{% block content %}
+{% if data_source == "demo" %}
+<div class="demo-mode-banner">
+    <div class="banner-left">
+        <i data-lucide="flask-conical"></i>
+        <div>
+            <strong>DEMO MODE &mdash; Sample Data Only.</strong>
+            {{ mode_note or "Displaying Syu's sample case details." }}
+        </div>
+    </div>
+    <span class="demo-badge">Demo Data</span>
+</div>
+{% endif %}
+
+<div style="margin-bottom:16px;display:flex;gap:10px;">
+    <a href="/module3/cases" class="btn btn-secondary btn-sm">
+        <i data-lucide="arrow-left"></i> Back to Cases
+    </a>
+    <a href="/module3/investigation-progress" class="btn btn-primary btn-sm">
+        <i data-lucide="clipboard-list"></i> View Investigation Progress
+    </a>
+</div>
+
+{% if case %}
+<div class="content-grid">
+    <section class="panel">
+        <div class="panel-header">
+            <div>
+                <h3>Case Information</h3>
+                <p>Summary of fraud case record</p>
+            </div>
+            <span class="pill {% if 'closed' in (case.STATUS or '')|lower %}m3-status-closed{% elif 'investigat' in (case.STATUS or '')|lower %}m3-status-investigating{% else %}m3-status-open{% endif %}">
+                {{ case.STATUS | default('Open', true) }}
+            </span>
+        </div>
+
+        <div class="detail-grid">
+            <div class="detail-item"><small>Case ID</small><strong>{{ case.CASE_ID | default('Not available', true) }}</strong></div>
+            <div class="detail-item"><small>Related Report ID</small><strong>{{ case.REPORT_ID | default('Not available', true) }}</strong></div>
+            <div class="detail-item full"><small>Case Title</small><strong>{{ case.CASE_TITLE | default('Not available', true) }}</strong></div>
+            <div class="detail-item"><small>Date Opened</small><strong>{{ case.DATE_OPENED | default('Not available', true) }}</strong></div>
+            <div class="detail-item"><small>Case Priority</small><strong>{{ case.PRIORITY | default('Normal', true) }}</strong></div>
+            <div class="detail-item"><small>Last Updated</small><strong>{{ case.LAST_UPDATED | default('Not available', true) }}</strong></div>
+            <div class="detail-item full"><small>Description</small><span>{{ case.DESCRIPTION | default('No case description provided.', true) }}</span></div>
+        </div>
+    </section>
+
+    <div style="display:flex;flex-direction:column;gap:18px;">
+        <section class="panel">
+            <div class="panel-header">
+                <div>
+                    <h3>Investigator Information</h3>
+                    <p>Assigned officer details</p>
+                </div>
+                <i data-lucide="user-round"></i>
+            </div>
+            <div class="detail-grid">
+                <div class="detail-item"><small>Investigator Name</small><strong>{{ case.INVESTIGATOR | default('Not assigned', true) }}</strong></div>
+                <div class="detail-item"><small>Investigator ID</small><strong>{{ case.INVESTIGATOR_ID | default('Not available', true) }}</strong></div>
+                <div class="detail-item"><small>Department</small><strong>{{ case.DEPARTMENT | default('Not available', true) }}</strong></div>
+                <div class="detail-item"><small>Assignment Date</small><strong>{{ case.ASSIGNMENT_DATE | default('Not assigned', true) }}</strong></div>
+            </div>
+        </section>
+
+        <section class="panel">
+            <div class="panel-header">
+                <div>
+                    <h3>Investigation Progress</h3>
+                    <p>Latest recorded status update</p>
+                </div>
+                <i data-lucide="clipboard-check"></i>
+            </div>
+            <div class="detail-grid" style="margin-bottom:14px;">
+                <div class="detail-item"><small>Current Progress</small><strong id="m3ProgressVal">{{ case.PROGRESS | default('Not started', true) }}</strong></div>
+                <div class="detail-item full"><small>Latest Update</small><span id="m3LatestUpdate">{{ case.LATEST_UPDATE | default('No updates available.', true) }}</span></div>
+            </div>
+            <form id="m3StatusForm" class="app-form">
+                <label for="m3StatusSelect">Update Case Status {% if data_source == "demo" %}(Demo In-Memory){% endif %}</label>
+                <div class="inline-check-row">
+                    <select id="m3StatusSelect">
+                        <option value="Open" {% if case.STATUS == "Open" %}selected{% endif %}>Open</option>
+                        <option value="Under Investigation" {% if case.STATUS == "Under Investigation" %}selected{% endif %}>Under Investigation</option>
+                        <option value="Closed" {% if case.STATUS == "Closed" %}selected{% endif %}>Closed</option>
+                    </select>
+                    <button type="submit" class="btn btn-primary" id="m3StatusBtn">Update</button>
+                </div>
+            </form>
+        </section>
+    </div>
+</div>
+{% else %}
+<section class="panel">
+    <div class="empty-state">
+        <p style="margin-bottom:14px;">Case <strong>{{ missing_case_id }}</strong> was not found.</p>
+        <a href="/module3/cases" class="btn btn-primary">Return to Fraud Cases</a>
+    </div>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if case %}
+<script>
+document.getElementById("m3StatusForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById("m3StatusBtn");
+    btn.disabled = true;
+    const status = document.getElementById("m3StatusSelect").value;
+    try {
+        const res = await FS.apiFetch("/module3/api/cases/{{ case.CASE_ID }}/status", {
+            method: "PATCH",
+            body: { caseStatus: status },
+        });
+        FS.toast(res.message || `Status updated to ${status}.`, res.data_source === "demo" ? "warning" : "success");
+        setTimeout(() => window.location.reload(), 650);
+    } catch (err) {
+        FS.toast(err.message, "error");
+        btn.disabled = false;
+    }
+});
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,118 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FraudShieldMY</title>
+
+    <link rel="stylesheet" href="/static/css/style.css">
+    
+</head>
+<body>
+
+    <h1>FraudShieldMY</h1>
+    <h2>Fraud Category Management & Incident Reporting</h2>
+
+    <hr>
+
+    <h2>1. Admin / Staff - Fraud Category Management</h2>
+<p>Manage fraud categories used throughout the system.</p>
+
+    <h3>Add Fraud Category</h3>
+
+    <form id="fraudTypeForm">
+        <label>Category Name:</label>
+        <input type="text" id="type_name" required>
+
+        <br><br>
+
+        <label>Description:</label>
+        <textarea id="type_description"></textarea>
+
+        <br><br>
+
+        <button type="submit">Add Category</button>
+    </form>
+
+    <h3>Fraud Category List</h3>
+
+    <table border="1" cellpadding="8">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Category Name</th>
+                <th>Description</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody id="fraudTypeList"></tbody>
+    </table>
+
+    <hr>
+
+    <h2>2. User - Fraud Incident Reporting</h2>
+<p>Submit a fraud report by providing the incident details.</p>
+
+    <h3>Submit Fraud Report</h3>
+
+    <form id="fraudReportForm">
+
+        <label>User ID:</label>
+        <input type="number" id="user_id" required>
+
+        <br><br>
+
+        <label>Fraud Category:</label>
+        <select id="fraud_type_id" required>
+            <option value="">Select Category</option>
+        </select>
+
+        <br><br>
+
+        <label>Report Title:</label>
+        <input type="text" id="report_title" required>
+
+        <br><br>
+
+        <label>Incident Description:</label>
+        <textarea id="incident_description"></textarea>
+
+        <br><br>
+
+        <label>Incident Date:</label>
+        <input type="date" id="incident_date">
+
+        <br><br>
+
+        <label>Loss Amount (RM):</label>
+        <input type="number" id="loss_amount" min="0" step="0.01">
+
+        <br><br>
+
+        <button type="submit">Submit Report</button>
+
+    </form>
+
+    <h3>Fraud Report List</h3>
+
+    <table border="1" cellpadding="8">
+        <thead>
+            <tr>
+                <th>Report ID</th>
+                <th>User ID</th>
+                <th>Fraud Type</th>
+                <th>Report Title</th>
+                <th>Incident Date</th>
+                <th>Loss Amount</th>
+                <th>Status</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody id="fraudReportList"></tbody>
+    </table>
+
+    <script src="/static/js/script.js"></script>
+
+</body>
+</html>

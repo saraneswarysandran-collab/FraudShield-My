@@ -1,0 +1,195 @@
+{% extends "base_app.html" %}
+{% block breadcrumb %}Module 2 / Fraud Categories{% endblock %}
+{% block page_title %}Fraud Category Management (Module 2){% endblock %}
+{% block page_subtitle %}Manage scam categories shared across fraud reporting and analytics &middot; Adlina (MySQL){% endblock %}
+
+{% block content %}
+{% if data_source == "demo" %}
+<div class="demo-mode-banner">
+    <div class="banner-left">
+        <i data-lucide="flask-conical"></i>
+        <div>
+            <strong>DEMO MODE &mdash; Temporary Mock Data.</strong>
+            {{ mode_note or "Displaying fictional Malaysian fraud categories. Changes stay in memory only until live MySQL integration is enabled." }}
+        </div>
+    </div>
+    <span class="demo-badge">Demo Data</span>
+</div>
+{% else %}
+<div style="margin-bottom:16px;display:flex;justify-content:flex-end;">
+    <span class="live-badge">Live MySQL</span>
+</div>
+{% endif %}
+
+<section class="panel">
+    <div class="toolbar">
+        <div class="toolbar-filters">
+            <input type="search" id="catSearch" placeholder="Search category name or description...">
+            <span class="record-count" id="catCount">0 categories</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a href="/module2/reports" class="btn btn-secondary">
+                <i data-lucide="file-warning"></i> Fraud Reports
+            </a>
+            <button type="button" class="btn btn-primary" id="addCatBtn">
+                <i data-lucide="plus"></i> Add Category
+            </button>
+        </div>
+    </div>
+
+    <div class="table-wrapper" id="catTableBox">
+        <div class="loading-state"><div class="spinner"></div>Loading fraud categories...</div>
+    </div>
+</section>
+
+<div class="modal-backdrop" id="catModal">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+            <h3 id="catModalTitle">Add Fraud Category</h3>
+            <button type="button" class="modal-close" data-close-modal="catModal">&times;</button>
+        </div>
+        <form id="catForm" class="app-form">
+            <div class="modal-body">
+                <input type="hidden" id="editCatId">
+                <div class="field">
+                    <label for="catName">Category Name <span class="req">*</span></label>
+                    <input type="text" id="catName" required minlength="2" maxlength="100" placeholder="e.g. Love Scam">
+                </div>
+                <div class="field">
+                    <label for="catDesc">Description</label>
+                    <textarea id="catDesc" maxlength="500" placeholder="Describe the fraud category..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal="catModal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="saveCatBtn">Save Category</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const CAT_IS_ADMIN = {{ "true" if is_admin else "false" }};
+let cachedCats = [];
+
+async function loadCategories() {
+    const q = document.getElementById("catSearch").value.trim();
+    const box = document.getElementById("catTableBox");
+    box.innerHTML = '<div class="loading-state"><div class="spinner"></div>Loading categories...</div>';
+    try {
+        const res = await FS.apiFetch(`/module2/api/types${q ? `?search=${encodeURIComponent(q)}` : ""}`);
+        cachedCats = res.fraud_types || [];
+        document.getElementById("catCount").textContent = `${cachedCats.length} categor${cachedCats.length === 1 ? "y" : "ies"}`;
+        if (!cachedCats.length) {
+            box.innerHTML = '<div class="empty-state">No fraud categories found.</div>';
+            return;
+        }
+        box.innerHTML = `
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Category Name</th>
+                        <th>Description</th>
+                        <th>Reports</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${cachedCats.map(c => `
+                        <tr>
+                            <td class="id-cell">#FT-${c.fraud_type_id}</td>
+                            <td><strong>${FS.escapeHtml(c.type_name)}</strong></td>
+                            <td class="wrap-cell">${FS.escapeHtml(c.description || "—")}</td>
+                            <td><span class="pill pill-blue">${c.report_count || 0} report(s)</span></td>
+                            <td>
+                                <div class="action-group">
+                                    <button type="button" class="btn-icon" title="Edit category" onclick="openEditCat(${c.fraud_type_id})"><i data-lucide="pencil"></i></button>
+                                    ${CAT_IS_ADMIN ? `<button type="button" class="btn-icon danger" title="Delete category" onclick="deleteCat(${c.fraud_type_id})"><i data-lucide="trash-2"></i></button>` : ""}
+                                </div>
+                            </td>
+                        </tr>`).join("")}
+                </tbody>
+            </table>`;
+        FS.refreshIcons();
+    } catch (err) {
+        box.innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+        FS.toast(err.message, "error");
+    }
+}
+
+function openCreateCat() {
+    document.getElementById("catForm").reset();
+    document.getElementById("editCatId").value = "";
+    document.getElementById("catModalTitle").textContent = "Add Fraud Category";
+    FS.openModal("catModal");
+}
+
+function openEditCat(id) {
+    const c = cachedCats.find(x => x.fraud_type_id === id);
+    if (!c) return;
+    document.getElementById("editCatId").value = c.fraud_type_id;
+    document.getElementById("catModalTitle").textContent = `Edit Category #FT-${c.fraud_type_id}`;
+    document.getElementById("catName").value = c.type_name || "";
+    document.getElementById("catDesc").value = c.description || "";
+    FS.openModal("catModal");
+}
+
+function deleteCat(id) {
+    const c = cachedCats.find(x => x.fraud_type_id === id);
+    const name = c ? c.type_name : `#FT-${id}`;
+    FS.confirmAction({
+        title: "Delete Fraud Category",
+        message: `Are you sure you want to delete "${name}"? Categories referenced by existing reports cannot be deleted.`,
+        confirmText: "Delete Category",
+        danger: true,
+        onConfirm: async () => {
+            try {
+                const res = await FS.apiFetch(`/module2/api/types/${id}`, { method: "DELETE" });
+                FS.toast(res.message, res.data_source === "demo" ? "warning" : "success");
+                loadCategories();
+            } catch (err) {
+                FS.toast(err.message, "error");
+            }
+        },
+    });
+}
+
+let catTimer;
+document.addEventListener("DOMContentLoaded", () => {
+    loadCategories();
+    document.getElementById("addCatBtn").addEventListener("click", openCreateCat);
+    document.getElementById("catSearch").addEventListener("input", () => {
+        clearTimeout(catTimer);
+        catTimer = setTimeout(loadCategories, 250);
+    });
+    document.getElementById("catForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const id = document.getElementById("editCatId").value;
+        const payload = {
+            type_name: document.getElementById("catName").value.trim(),
+            description: document.getElementById("catDesc").value.trim() || null,
+        };
+        const btn = document.getElementById("saveCatBtn");
+        btn.disabled = true;
+        try {
+            if (id) {
+                const res = await FS.apiFetch(`/module2/api/types/${id}`, { method: "PUT", body: payload });
+                FS.toast(res.message, res.data_source === "demo" ? "warning" : "success");
+            } else {
+                const res = await FS.apiFetch("/module2/api/types", { method: "POST", body: payload });
+                FS.toast(res.message, res.data_source === "demo" ? "warning" : "success");
+            }
+            FS.closeModal("catModal");
+            loadCategories();
+        } catch (err) {
+            FS.toast(err.message, "error");
+        } finally {
+            btn.disabled = false;
+        }
+    });
+});
+</script>
+{% endblock %}

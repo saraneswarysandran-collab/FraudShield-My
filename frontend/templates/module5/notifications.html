@@ -1,0 +1,107 @@
+{% extends "base_app.html" %}
+{% block breadcrumb %}Module 5 / Alert Management{% endblock %}
+{% block page_title %}Fraud Alert Management (Module 5){% endblock %}
+{% block page_subtitle %}Monitor suspicious activities and manage alerts &middot; Airel (PostgreSQL){% endblock %}
+
+{% block content %}
+{% if data_source == "demo" %}
+<div class="demo-mode-banner">
+    <div class="banner-left">
+        <i data-lucide="flask-conical"></i>
+        <div>
+            <strong>DEMO MODE &mdash; Temporary Mock Data.</strong>
+            {{ mode_note }} Actions like &ldquo;Mark as Read&rdquo; update in memory only during this session.
+        </div>
+    </div>
+    <span class="demo-badge">Demo Data</span>
+</div>
+{% endif %}
+
+<section class="stats-grid" style="grid-template-columns:repeat(3, minmax(0, 1fr));">
+    <div class="stat-card">
+        <div class="stat-top"><span>Total Alerts</span><div class="stat-icon violet"><i data-lucide="bell"></i></div></div>
+        <h2>{{ total_alerts }}</h2>
+        <p class="stat-note">All recorded alerts</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Unread Alerts</span><div class="stat-icon amber"><i data-lucide="alert-triangle"></i></div></div>
+        <h2>{{ unread_alerts }}</h2>
+        <p class="stat-note">Require review</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Resolved Alerts</span><div class="stat-icon" style="background:#DCFCE7;color:#16A34A;"><i data-lucide="check-circle"></i></div></div>
+        <h2>{{ resolved_alerts }}</h2>
+        <p class="stat-note">Completed alerts</p>
+    </div>
+</section>
+
+<section class="panel">
+    <form method="GET" action="/module5/notifications" class="toolbar">
+        <div class="toolbar-filters">
+            <input type="search" name="search" placeholder="Search alerts..." value="{{ search }}">
+            <select name="notif_type">
+                <option value="">All Notification Types</option>
+                {% for t in notification_types %}
+                    <option value="{{ t }}" {% if notif_type == t %}selected{% endif %}>{{ t }}</option>
+                {% endfor %}
+            </select>
+            <select name="status">
+                <option value="">All Status</option>
+                <option value="Unread" {% if status == "Unread" %}selected{% endif %}>Unread</option>
+                <option value="Read" {% if status == "Read" %}selected{% endif %}>Read</option>
+                <option value="Resolved" {% if status == "Resolved" %}selected{% endif %}>Resolved</option>
+            </select>
+            <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="search"></i> Filter</button>
+            <a href="/module5/notifications" class="btn btn-secondary btn-sm">Reset</a>
+        </div>
+        <a href="/module5/analytics" class="btn btn-secondary btn-sm">&larr; Back to Analytics</a>
+    </form>
+
+    <div class="table-wrapper">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Alert ID</th>
+                    <th>Report ID</th>
+                    <th>Alert Description</th>
+                    <th>Type</th>
+                    <th>Severity</th>
+                    <th>Date Created</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for alert in alerts %}
+                <tr>
+                    <td class="id-cell">{{ alert.display_id }}</td>
+                    <td>{{ alert.report_id }}</td>
+                    <td class="wrap-cell">{{ alert.description }}</td>
+                    <td>{{ alert.notif_type }}</td>
+                    <td>{{ alert.severity }}</td>
+                    <td>{{ alert.date_created }}</td>
+                    <td>
+                        <span class="pill m5-alert-{{ alert.status_class }}">{{ alert.status }}</span>
+                    </td>
+                    <td>
+                        {% if alert.status == "Unread" %}
+                        <form method="POST" action="/module5/notifications/{{ alert.alert_id }}/read" style="margin:0;">
+                            <button type="submit" class="btn btn-primary btn-sm">Mark as Read</button>
+                        </form>
+                        {% elif alert.status == "Read" %}
+                        <span style="font-size:11px;color:#64748B;">Awaiting Resolution</span>
+                        {% else %}
+                        <span style="font-size:11px;color:#16A34A;font-weight:600;">Completed</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="8" class="empty-state">No alerts match your filters.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

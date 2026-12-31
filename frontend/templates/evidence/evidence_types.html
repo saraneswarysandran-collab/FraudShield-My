@@ -1,0 +1,173 @@
+{% extends "base_app.html" %}
+{% block breadcrumb %}Evidence Types{% endblock %}
+{% block page_title %}Evidence Type Management{% endblock %}
+{% block page_subtitle %}Module 4: Manage categories used to classify digital fraud evidence in Oracle.{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <div class="toolbar">
+        <div class="toolbar-filters">
+            <input type="search" id="etSearch" placeholder="Search evidence type name or description...">
+            <span class="record-count" id="etCount">0 types</span>
+        </div>
+        <button class="btn btn-primary" type="button" id="addEtBtn">
+            <i data-lucide="plus"></i> Add Evidence Type
+        </button>
+    </div>
+
+    <div class="table-wrapper" id="etTableBox">
+        <div class="loading-state"><div class="spinner"></div>Loading evidence types...</div>
+    </div>
+</section>
+
+<div class="modal-backdrop" id="etModal">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+            <h3 id="etModalTitle">Add Evidence Type</h3>
+            <button type="button" class="modal-close" data-close-modal="etModal">&times;</button>
+        </div>
+        <form id="etForm" class="app-form">
+            <div class="modal-body">
+                <input type="hidden" id="editEtId">
+                <div class="field">
+                    <label for="etName">Type Name <span class="req">*</span></label>
+                    <input type="text" id="etName" required maxlength="100" placeholder="e.g. WhatsApp Chat Screenshot">
+                </div>
+                <div class="field">
+                    <label for="etDesc">Description</label>
+                    <textarea id="etDesc" maxlength="500" placeholder="Describe what files belong in this category..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal="etModal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="saveEtBtn">Save Type</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const IS_ADMIN = {{ "true" if is_admin else "false" }};
+let cachedTypes = [];
+
+async function loadTypes() {
+    const q = document.getElementById("etSearch").value.trim();
+    const box = document.getElementById("etTableBox");
+    box.innerHTML = '<div class="loading-state"><div class="spinner"></div>Loading evidence types...</div>';
+    try {
+        const res = await FS.apiFetch(`/evidence-types${q ? `?search=${encodeURIComponent(q)}` : ""}`);
+        cachedTypes = res.records || [];
+        document.getElementById("etCount").textContent = `${cachedTypes.length} type(s)`;
+        if (!cachedTypes.length) {
+            box.innerHTML = '<div class="empty-state">No evidence types found.</div>';
+            return;
+        }
+        box.innerHTML = `
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Type Name</th>
+                        <th>Description</th>
+                        <th>Linked Evidence</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${cachedTypes.map(t => `
+                        <tr>
+                            <td class="id-cell">#ET-${t.evidence_type_id}</td>
+                            <td><strong>${FS.escapeHtml(t.type_name)}</strong></td>
+                            <td class="wrap-cell">${FS.escapeHtml(t.description || "—")}</td>
+                            <td><span class="pill pill-blue">${t.evidence_count || 0} record(s)</span></td>
+                            <td>
+                                <div class="action-group">
+                                    <button type="button" class="btn-icon" title="Edit" onclick="openEditType(${t.evidence_type_id})"><i data-lucide="pencil"></i></button>
+                                    ${IS_ADMIN ? `<button type="button" class="btn-icon danger" title="Delete" onclick="deleteType(${t.evidence_type_id})"><i data-lucide="trash-2"></i></button>` : ""}
+                                </div>
+                            </td>
+                        </tr>`).join("")}
+                </tbody>
+            </table>`;
+        FS.refreshIcons();
+    } catch (err) {
+        box.innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+        FS.toast(err.message, "error");
+    }
+}
+
+function openCreateType() {
+    document.getElementById("etForm").reset();
+    document.getElementById("editEtId").value = "";
+    document.getElementById("etModalTitle").textContent = "Add Evidence Type";
+    FS.openModal("etModal");
+}
+
+function openEditType(id) {
+    const t = cachedTypes.find(x => x.evidence_type_id === id);
+    if (!t) return;
+    document.getElementById("editEtId").value = t.evidence_type_id;
+    document.getElementById("etModalTitle").textContent = `Edit Evidence Type #ET-${t.evidence_type_id}`;
+    document.getElementById("etName").value = t.type_name || "";
+    document.getElementById("etDesc").value = t.description || "";
+    FS.openModal("etModal");
+}
+
+function deleteType(id) {
+    const t = cachedTypes.find(x => x.evidence_type_id === id);
+    const name = t ? t.type_name : `#ET-${id}`;
+    FS.confirmAction({
+        title: "Delete Evidence Type",
+        message: `Are you sure you want to delete "${name}"? Types referenced by existing evidence records cannot be deleted.`,
+        confirmText: "Delete Type",
+        danger: true,
+        onConfirm: async () => {
+            try {
+                await FS.apiFetch(`/evidence-types/${id}`, { method: "DELETE" });
+                FS.toast("Evidence type deleted.", "success");
+                loadTypes();
+            } catch (err) {
+                FS.toast(err.message, "error");
+            }
+        },
+    });
+}
+
+let etTimer;
+document.addEventListener("DOMContentLoaded", () => {
+    loadTypes();
+    document.getElementById("addEtBtn").addEventListener("click", openCreateType);
+    document.getElementById("etSearch").addEventListener("input", () => {
+        clearTimeout(etTimer);
+        etTimer = setTimeout(loadTypes, 250);
+    });
+    document.getElementById("etForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const id = document.getElementById("editEtId").value;
+        const payload = {
+            type_name: document.getElementById("etName").value.trim(),
+            description: document.getElementById("etDesc").value.trim() || null,
+        };
+        const btn = document.getElementById("saveEtBtn");
+        btn.disabled = true;
+        try {
+            if (id) {
+                await FS.apiFetch(`/evidence-types/${id}`, { method: "PUT", body: payload });
+                FS.toast("Evidence type updated.", "success");
+            } else {
+                await FS.apiFetch("/evidence-types", { method: "POST", body: payload });
+                FS.toast("Evidence type created.", "success");
+            }
+            FS.closeModal("etModal");
+            loadTypes();
+        } catch (err) {
+            FS.toast(err.message, "error");
+        } finally {
+            btn.disabled = false;
+        }
+    });
+});
+</script>
+{% endblock %}

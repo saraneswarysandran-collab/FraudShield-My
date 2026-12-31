@@ -1,0 +1,252 @@
+{% extends "base_app.html" %}
+{% block breadcrumb %}User Management{% endblock %}
+{% block page_title %}User Management{% endblock %}
+{% block page_subtitle %}Create, view, search, update, activate, deactivate, or suspend registered public accounts.{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <div class="toolbar">
+        <div class="toolbar-filters">
+            <input type="search" id="userSearch" placeholder="Search name, username, email, phone...">
+            <select id="userStatusFilter">
+                <option value="">All Statuses</option>
+                {% for st in user_statuses %}
+                    <option value="{{ st }}">{{ st }}</option>
+                {% endfor %}
+            </select>
+            <span class="record-count" id="userCount">0 users</span>
+        </div>
+        <button class="btn btn-primary" type="button" id="addUserBtn">
+            <i data-lucide="user-plus"></i> Add User
+        </button>
+    </div>
+
+    <div class="table-wrapper" id="usersTableBox">
+        <div class="loading-state"><div class="spinner"></div>Loading users...</div>
+    </div>
+</section>
+
+<!-- CREATE / EDIT MODAL -->
+<div class="modal-backdrop" id="userModal">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3 id="userModalTitle">Add User Account</h3>
+            <button type="button" class="modal-close" data-close-modal="userModal">&times;</button>
+        </div>
+        <form id="userForm" class="app-form">
+            <div class="modal-body">
+                <input type="hidden" id="editUserId">
+                <div class="field">
+                    <label for="uFullName">Full Name <span class="req">*</span></label>
+                    <input type="text" id="uFullName" required maxlength="100">
+                </div>
+                <div class="form-row">
+                    <div class="field">
+                        <label for="uUsername">Username <span class="req">*</span></label>
+                        <input type="text" id="uUsername" required minlength="3" maxlength="50">
+                    </div>
+                    <div class="field">
+                        <label for="uEmail">Email Address <span class="req">*</span></label>
+                        <input type="email" id="uEmail" required maxlength="150">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="field">
+                        <label for="uPhone">Phone Number</label>
+                        <input type="text" id="uPhone" maxlength="20" placeholder="+60 12-345 6789">
+                    </div>
+                    <div class="field">
+                        <label for="uStatus">Account Status <span class="req">*</span></label>
+                        <select id="uStatus" required>
+                            {% for st in user_statuses %}
+                                <option value="{{ st }}">{{ st }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="uPassword">Password <span class="req" id="uPwReq">*</span></label>
+                    <input type="password" id="uPassword" minlength="8" maxlength="128" autocomplete="new-password">
+                    <span class="help-text" id="uPwHelp">Min 8 characters with at least one letter and one number (hashed with Argon2id).</span>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal="userModal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="saveUserBtn">Save User</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let cachedUsers = [];
+
+async function loadUsers() {
+    const search = document.getElementById("userSearch").value.trim();
+    const status = document.getElementById("userStatusFilter").value;
+    const params = new URLSearchParams();
+    if (search) params.set("search", search);
+    if (status) params.set("status", status);
+
+    const box = document.getElementById("usersTableBox");
+    box.innerHTML = '<div class="loading-state"><div class="spinner"></div>Loading users...</div>';
+    try {
+        const res = await FS.apiFetch(`/users?${params.toString()}`);
+        cachedUsers = res.records || [];
+        document.getElementById("userCount").textContent = `${cachedUsers.length} user(s)`;
+        if (!cachedUsers.length) {
+            box.innerHTML = '<div class="empty-state">No user accounts match your criteria.</div>';
+            return;
+        }
+        box.innerHTML = `
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Full Name</th>
+                        <th>Username</th>
+                        <th>Email</th>
+                        <th>Phone</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${cachedUsers.map(u => `
+                        <tr>
+                            <td class="id-cell">#${u.user_id}</td>
+                            <td><strong>${FS.escapeHtml(u.full_name)}</strong></td>
+                            <td>${FS.escapeHtml(u.username || "—")}</td>
+                            <td>${FS.escapeHtml(u.email)}</td>
+                            <td>${FS.escapeHtml(u.phone_number || "—")}</td>
+                            <td>${FS.statusPill(u.account_status)}</td>
+                            <td>${FS.formatDate(u.created_at)}</td>
+                            <td>
+                                <div class="action-group">
+                                    <button type="button" class="btn-icon" title="Edit user" onclick="openEditUser(${u.user_id})"><i data-lucide="pencil"></i></button>
+                                    ${u.account_status !== "ACTIVE"
+                                        ? `<button type="button" class="btn-icon" title="Activate" onclick="changeUserStatus(${u.user_id}, 'ACTIVE')"><i data-lucide="check-circle"></i></button>`
+                                        : `<button type="button" class="btn-icon" title="Suspend" onclick="changeUserStatus(${u.user_id}, 'SUSPENDED')"><i data-lucide="ban"></i></button>`}
+                                    ${u.account_status !== "INACTIVE"
+                                        ? `<button type="button" class="btn-icon" title="Deactivate" onclick="changeUserStatus(${u.user_id}, 'INACTIVE')"><i data-lucide="pause-circle"></i></button>`
+                                        : ""}
+                                    <button type="button" class="btn-icon danger" title="Delete user" onclick="confirmDeleteUser(${u.user_id})"><i data-lucide="trash-2"></i></button>
+                                </div>
+                            </td>
+                        </tr>`).join("")}
+                </tbody>
+            </table>`;
+        FS.refreshIcons();
+    } catch (err) {
+        box.innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+        FS.toast(err.message, "error");
+    }
+}
+
+function openCreateUser() {
+    document.getElementById("userForm").reset();
+    document.getElementById("editUserId").value = "";
+    document.getElementById("userModalTitle").textContent = "Add User Account";
+    document.getElementById("uPassword").required = true;
+    document.getElementById("uPwReq").hidden = false;
+    document.getElementById("uPwHelp").textContent = "Min 8 characters with at least one letter and one number (hashed with Argon2id).";
+    FS.openModal("userModal");
+}
+
+function openEditUser(id) {
+    const u = cachedUsers.find(item => item.user_id === id);
+    if (!u) return;
+    document.getElementById("editUserId").value = u.user_id;
+    document.getElementById("userModalTitle").textContent = `Edit User #${u.user_id}`;
+    document.getElementById("uFullName").value = u.full_name || "";
+    document.getElementById("uUsername").value = u.username || "";
+    document.getElementById("uEmail").value = u.email || "";
+    document.getElementById("uPhone").value = u.phone_number || "";
+    document.getElementById("uStatus").value = u.account_status || "ACTIVE";
+    document.getElementById("uPassword").value = "";
+    document.getElementById("uPassword").required = false;
+    document.getElementById("uPwReq").hidden = true;
+    document.getElementById("uPwHelp").textContent = "Leave blank to keep the current password unchanged.";
+    FS.openModal("userModal");
+}
+
+async function changeUserStatus(id, newStatus) {
+    try {
+        await FS.apiFetch(`/users/${id}/status`, {
+            method: "PATCH",
+            body: { account_status: newStatus },
+        });
+        FS.toast(`User #${id} marked as ${newStatus}.`, "success");
+        loadUsers();
+    } catch (err) {
+        FS.toast(err.message, "error");
+    }
+}
+
+function confirmDeleteUser(id) {
+    const u = cachedUsers.find(item => item.user_id === id);
+    const label = u ? (u.username || u.email) : `#${id}`;
+    FS.confirmAction({
+        title: "Delete User Account",
+        message: `Are you sure you want to permanently delete user "${label}" (#${id})?`,
+        confirmText: "Delete User",
+        danger: true,
+        onConfirm: async () => {
+            try {
+                await FS.apiFetch(`/users/${id}`, { method: "DELETE" });
+                FS.toast("User account deleted.", "success");
+                loadUsers();
+            } catch (err) {
+                FS.toast(err.message, "error");
+            }
+        },
+    });
+}
+
+document.getElementById("userForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const id = document.getElementById("editUserId").value;
+    const pw = document.getElementById("uPassword").value;
+    const payload = {
+        full_name: document.getElementById("uFullName").value.trim(),
+        username: document.getElementById("uUsername").value.trim(),
+        email: document.getElementById("uEmail").value.trim(),
+        phone_number: document.getElementById("uPhone").value.trim() || null,
+        account_status: document.getElementById("uStatus").value,
+    };
+    if (pw) payload.password = pw;
+
+    const btn = document.getElementById("saveUserBtn");
+    btn.disabled = true;
+    try {
+        if (id) {
+            await FS.apiFetch(`/users/${id}`, { method: "PUT", body: payload });
+            FS.toast("User account updated.", "success");
+        } else {
+            await FS.apiFetch("/users", { method: "POST", body: payload });
+            FS.toast("User account created.", "success");
+        }
+        FS.closeModal("userModal");
+        loadUsers();
+    } catch (err) {
+        FS.toast(err.message, "error");
+    } finally {
+        btn.disabled = false;
+    }
+});
+
+let userTimer;
+document.addEventListener("DOMContentLoaded", () => {
+    loadUsers();
+    document.getElementById("addUserBtn").addEventListener("click", openCreateUser);
+    document.getElementById("userStatusFilter").addEventListener("change", loadUsers);
+    document.getElementById("userSearch").addEventListener("input", () => {
+        clearTimeout(userTimer);
+        userTimer = setTimeout(loadUsers, 250);
+    });
+});
+</script>
+{% endblock %}

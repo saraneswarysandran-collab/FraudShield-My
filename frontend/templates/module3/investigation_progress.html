@@ -1,0 +1,99 @@
+{% extends "base_app.html" %}
+{% block breadcrumb %}Module 3 / Investigation Progress{% endblock %}
+{% block page_title %}Investigation Progress (Module 3){% endblock %}
+{% block page_subtitle %}Track investigation activities, updates, and task completion &middot; Syu (SQL Server){% endblock %}
+
+{% block content %}
+{% if data_source == "demo" %}
+<div class="demo-mode-banner">
+    <div class="banner-left">
+        <i data-lucide="flask-conical"></i>
+        <div>
+            <strong>DEMO MODE &mdash; Sample Data Only.</strong>
+            {{ mode_note or "Displaying Syu's sample investigation activities. Live SQL Server queries are preserved for later integration." }}
+        </div>
+    </div>
+    <span class="demo-badge">Demo Data</span>
+</div>
+{% endif %}
+
+<section class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-top"><span>Total Activities</span><div class="stat-icon blue"><i data-lucide="clipboard-list"></i></div></div>
+        <h2>{{ total_activities }}</h2>
+        <p class="stat-note">Recorded investigation steps</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>In Progress</span><div class="stat-icon amber"><i data-lucide="clock"></i></div></div>
+        <h2>{{ ongoing_activities }}</h2>
+        <p class="stat-note">Currently ongoing</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Completed</span><div class="stat-icon" style="background:#DCFCE7;color:#16A34A;"><i data-lucide="check-circle"></i></div></div>
+        <h2>{{ completed_activities }}</h2>
+        <p class="stat-note">Finished activities</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Pending</span><div class="stat-icon violet"><i data-lucide="alert-circle"></i></div></div>
+        <h2>{{ pending_activities }}</h2>
+        <p class="stat-note">Awaiting action</p>
+    </div>
+</section>
+
+<section class="panel">
+    <div class="toolbar">
+        <div class="toolbar-filters">
+            <input type="search" id="activitySearch" placeholder="Search case ID or activity...">
+            <select id="activityStatusFilter" aria-label="Filter activity status">
+                <option value="">All Statuses</option>
+                <option value="Pending">Pending</option>
+                <option value="In Progress">In Progress</option>
+                <option value="Completed">Completed</option>
+            </select>
+        </div>
+        <a href="/module3/cases" class="btn btn-secondary">
+            <i data-lucide="arrow-left"></i> Back to Cases
+        </a>
+    </div>
+
+    <div class="table-wrapper">
+        <table class="data-table" id="activitiesTable">
+            <thead>
+                <tr>
+                    <th>Activity ID</th>
+                    <th>Case ID</th>
+                    <th>Activity Description</th>
+                    <th>Investigator</th>
+                    <th>Activity Date</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for activity in activities | default([], true) %}
+                {% set st = (activity.STATUS or '') | lower %}
+                <tr>
+                    <td class="id-cell">{{ activity.ACTIVITY_ID }}</td>
+                    <td><a href="/module3/cases/{{ activity.CASE_ID }}" style="color:#2563EB;font-weight:600;text-decoration:none;">{{ activity.CASE_ID }}</a></td>
+                    <td class="wrap-cell">{{ activity.ACTIVITY_DESCRIPTION }}</td>
+                    <td>{{ activity.INVESTIGATOR | default('Unassigned', true) }}</td>
+                    <td>{{ activity.ACTIVITY_DATE }}</td>
+                    <td>
+                        <span class="pill {% if 'completed' in st %}m3-status-completed{% elif 'progress' in st %}m3-status-progress{% else %}m3-status-pending{% endif %}">
+                            {{ activity.STATUS }}
+                        </span>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="empty-state">No investigation activities recorded yet.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/module3/js/module.js"></script>
+{% endblock %}

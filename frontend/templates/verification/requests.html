@@ -1,0 +1,247 @@
+{% extends "base_app.html" %}
+{% block breadcrumb %}Verification Requests{% endblock %}
+{% block page_title %}Verification Request Management{% endblock %}
+{% block page_subtitle %}{% if can_manage %}Review, update, and track fraud verification requests linked to MySQL Report IDs.{% else %}Submit a verification request for a fraud report and monitor requests submitted in this session.{% endif %}{% endblock %}
+
+{% block content %}
+{% if not can_manage %}
+<div class="info-banner blue">
+    <i data-lucide="info"></i>
+    <span>You can submit new verification requests here. Because the existing Oracle <code>VERIFICATION_REQUEST</code> table does not contain a <code>USER_ID</code> column, this view displays requests submitted during your current session to protect privacy.</span>
+</div>
+{% endif %}
+
+<section class="panel">
+    <div class="toolbar">
+        <div class="toolbar-filters">
+            <input type="search" id="vrSearch" placeholder="Search request ID, report ID, notes...">
+            <select id="vrStatusFilter">
+                <option value="">All Statuses</option>
+                {% for st in request_statuses %}
+                    <option value="{{ st }}">{{ st | replace("_", " ") }}</option>
+                {% endfor %}
+            </select>
+            <span class="record-count" id="vrCount">0 requests</span>
+        </div>
+        <button class="btn btn-primary" type="button" id="addVrBtn">
+            <i data-lucide="plus"></i> {% if can_manage %}New Request{% else %}Submit Verification Request{% endif %}
+        </button>
+    </div>
+
+    <div class="table-wrapper" id="vrTableBox">
+        <div class="loading-state"><div class="spinner"></div>Loading verification requests...</div>
+    </div>
+</section>
+
+<div class="modal-backdrop" id="vrModal">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3 id="vrModalTitle">Submit Verification Request</h3>
+            <button type="button" class="modal-close" data-close-modal="vrModal">&times;</button>
+        </div>
+        <form id="vrForm" class="app-form">
+            <div class="modal-body">
+                <input type="hidden" id="editVrId">
+                <div class="field">
+                    <label for="vrReportId">Report ID (Logical MySQL FRAUD_REPORT) <span class="req">*</span></label>
+                    <div class="inline-check-row">
+                        <input type="number" id="vrReportId" min="1" required placeholder="e.g. 101">
+                        <button type="button" class="btn btn-secondary" onclick="FS.checkReportId('vrReportId','vrReportCheck')">Verify ID</button>
+                    </div>
+                    <div id="vrReportCheck" class="report-check-msg" hidden></div>
+                </div>
+
+                {% if can_manage %}
+                <div class="form-row">
+                    <div class="field">
+                        <label for="vrStaffId">Assigned Staff</label>
+                        <select id="vrStaffId">
+                            <option value="">Auto-assign (me)</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="vrStatus">Request Status</label>
+                        <select id="vrStatus">
+                            {% for st in request_statuses %}
+                                <option value="{{ st }}">{{ st | replace("_", " ") }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                {% endif %}
+
+                <div class="field">
+                    <label for="vrNotes">Verification Notes / Details</label>
+                    <textarea id="vrNotes" maxlength="1000" placeholder="Enter suspicious details, phone number, bank account, website, or review findings..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal="vrModal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="saveVrBtn">Save Request</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const CAN_MANAGE = {{ "true" if can_manage else "false" }};
+const IS_ADMIN = {{ "true" if is_admin else "false" }};
+let cachedVr = [];
+
+async function loadStaffOptions() {
+    if (!CAN_MANAGE) return;
+    const sel = document.getElementById("vrStaffId");
+    if (!sel) return;
+    try {
+        const res = await FS.apiFetch("/staff");
+        sel.innerHTML = '<option value="">Auto-assign (me)</option>' +
+            (res.records || []).map(s => `<option value="${s.staff_id}">${FS.escapeHtml(s.full_name)} (${s.staff_role})</option>`).join("");
+    } catch (_) {}
+}
+
+async function loadRequests() {
+    const params = new URLSearchParams();
+    const q = document.getElementById("vrSearch").value.trim();
+    const st = document.getElementById("vrStatusFilter").value;
+    if (q) params.set("search", q);
+    if (st) params.set("status", st);
+
+    const endpoint = CAN_MANAGE ? "/verification-requests" : "/verification-requests/mine";
+    const box = document.getElementById("vrTableBox");
+    box.innerHTML = '<div class="loading-state"><div class="spinner"></div>Loading requests...</div>';
+    try {
+        const res = await FS.apiFetch(`${endpoint}?${params.toString()}`);
+        cachedVr = res.records || [];
+        document.getElementById("vrCount").textContent = `${cachedVr.length} request(s)`;
+        if (!cachedVr.length) {
+            box.innerHTML = '<div class="empty-state">No verification requests found.</div>';
+            return;
+        }
+        box.innerHTML = `
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Request ID</th>
+                        <th>Report ID</th>
+                        <th>Assigned Staff</th>
+                        <th>Status</th>
+                        <th>Entity Link</th>
+                        <th>Notes</th>
+                        <th>Verified Date</th>
+                        ${CAN_MANAGE ? "<th>Actions</th>" : ""}
+                    </tr>
+                </thead>
+                <tbody>
+                    ${cachedVr.map(r => `
+                        <tr>
+                            <td class="id-cell">#VR-${r.request_id}</td>
+                            <td>#${FS.escapeHtml(r.report_id)}</td>
+                            <td>${FS.escapeHtml(r.staff_name || `Staff #${r.staff_id}`)}</td>
+                            <td>${FS.statusPill(r.request_status)}</td>
+                            <td>${r.suspicious_id ? `<span class="pill pill-blue">#SE-${r.suspicious_id}</span>` : `<span class="pill pill-slate">UNLINKED</span>`}</td>
+                            <td class="wrap-cell">${FS.escapeHtml(r.verification_notes || "—")}</td>
+                            <td>${FS.formatDateTime(r.verified_date)}</td>
+                            ${CAN_MANAGE ? `
+                                <td>
+                                    <div class="action-group">
+                                        <button type="button" class="btn-icon" title="Review / Edit" onclick="openEditVr(${r.request_id})"><i data-lucide="pencil"></i></button>
+                                        ${IS_ADMIN ? `<button type="button" class="btn-icon danger" title="Delete" onclick="deleteVr(${r.request_id})"><i data-lucide="trash-2"></i></button>` : ""}
+                                    </div>
+                                </td>` : ""}
+                        </tr>`).join("")}
+                </tbody>
+            </table>`;
+        FS.refreshIcons();
+    } catch (err) {
+        box.innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+        FS.toast(err.message, "error");
+    }
+}
+
+function openCreateVr() {
+    document.getElementById("vrForm").reset();
+    document.getElementById("editVrId").value = "";
+    document.getElementById("vrReportCheck").hidden = true;
+    document.getElementById("vrModalTitle").textContent = "Submit Verification Request";
+    FS.openModal("vrModal");
+}
+
+function openEditVr(id) {
+    const r = cachedVr.find(x => x.request_id === id);
+    if (!r) return;
+    document.getElementById("editVrId").value = r.request_id;
+    document.getElementById("vrModalTitle").textContent = `Review Verification Request #VR-${r.request_id}`;
+    document.getElementById("vrReportId").value = r.report_id;
+    document.getElementById("vrNotes").value = r.verification_notes || "";
+    document.getElementById("vrReportCheck").hidden = true;
+    if (document.getElementById("vrStaffId")) document.getElementById("vrStaffId").value = r.staff_id || "";
+    if (document.getElementById("vrStatus")) document.getElementById("vrStatus").value = r.request_status || "PENDING";
+    FS.openModal("vrModal");
+}
+
+function deleteVr(id) {
+    FS.confirmAction({
+        title: "Delete Verification Request",
+        message: `Are you sure you want to delete request #VR-${id}? If a suspicious entity is linked, remove that link first.`,
+        confirmText: "Delete",
+        danger: true,
+        onConfirm: async () => {
+            try {
+                await FS.apiFetch(`/verification-requests/${id}`, { method: "DELETE" });
+                FS.toast("Verification request deleted.", "success");
+                loadRequests();
+            } catch (err) {
+                FS.toast(err.message, "error");
+            }
+        },
+    });
+}
+
+let vrTimer;
+document.addEventListener("DOMContentLoaded", () => {
+    loadStaffOptions();
+    loadRequests();
+    document.getElementById("addVrBtn").addEventListener("click", openCreateVr);
+    document.getElementById("vrStatusFilter").addEventListener("change", loadRequests);
+    document.getElementById("vrSearch").addEventListener("input", () => {
+        clearTimeout(vrTimer);
+        vrTimer = setTimeout(loadRequests, 250);
+    });
+    document.getElementById("vrForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const id = document.getElementById("editVrId").value;
+        const payload = {
+            report_id: parseInt(document.getElementById("vrReportId").value, 10),
+            verification_notes: document.getElementById("vrNotes").value.trim() || null,
+        };
+        if (CAN_MANAGE) {
+            const staffVal = document.getElementById("vrStaffId").value;
+            if (staffVal) payload.staff_id = parseInt(staffVal, 10);
+            payload.request_status = document.getElementById("vrStatus").value;
+        }
+        const btn = document.getElementById("saveVrBtn");
+        btn.disabled = true;
+        try {
+            if (id) {
+                const res = await FS.apiFetch(`/verification-requests/${id}`, { method: "PUT", body: payload });
+                FS.toast(res.message, "success");
+            } else {
+                const res = await FS.apiFetch("/verification-requests", { method: "POST", body: payload });
+                FS.toast(res.message, "success");
+                if (res.report_validation && !res.report_validation.available) {
+                    FS.toast(res.report_validation.message, "warning");
+                }
+            }
+            FS.closeModal("vrModal");
+            loadRequests();
+        } catch (err) {
+            FS.toast(err.message, "error");
+        } finally {
+            btn.disabled = false;
+        }
+    });
+});
+</script>
+{% endblock %}

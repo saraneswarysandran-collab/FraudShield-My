@@ -1,0 +1,360 @@
+{% extends "base_app.html" %}
+{% block breadcrumb %}{% if can_manage %}Suspicious Entities{% else %}Scam Entity Lookup{% endif %}{% endblock %}
+{% block page_title %}{% if can_manage %}Suspicious Entity Management{% else %}Verified Scam Entity Lookup{% endif %}{% endblock %}
+{% block page_subtitle %}{% if can_manage %}Manage suspicious phone numbers, bank accounts, websites, and fraud identifiers.{% else %}Search verified suspicious phone numbers, bank accounts, and websites reported in Malaysia.{% endif %}{% endblock %}
+
+{% block content %}
+<section class="panel">
+    <div class="toolbar">
+        <div class="toolbar-filters">
+            <input type="search" id="suspSearch" placeholder="Search value, type, or request ID...">
+            <select id="suspTypeFilter">
+                <option value="">All Types</option>
+                {% for t in suspicious_types %}
+                    <option value="{{ t }}">{{ t | replace("_", " ") }}</option>
+                {% endfor %}
+            </select>
+            <select id="suspRiskFilter">
+                <option value="">All Risk Levels</option>
+                {% for r in risk_levels %}
+                    <option value="{{ r }}">{{ r }}</option>
+                {% endfor %}
+            </select>
+            {% if can_manage %}
+            <select id="suspStatusFilter">
+                <option value="">All Verification Statuses</option>
+                {% for vs in verification_statuses %}
+                    <option value="{{ vs }}">{{ vs | replace("_", " ") }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+            <span class="record-count" id="suspCount">0 entities</span>
+        </div>
+        {% if can_manage %}
+        <button class="btn btn-primary" type="button" id="addSuspBtn">
+            <i data-lucide="plus"></i> Add Suspicious Entity
+        </button>
+        {% endif %}
+    </div>
+
+    <div class="table-wrapper" id="suspTableBox">
+        <div class="loading-state"><div class="spinner"></div>Loading suspicious entities...</div>
+    </div>
+</section>
+
+<!-- VIEW DETAILS MODAL -->
+<div class="modal-backdrop" id="suspDetailModal">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3>Suspicious Entity Details</h3>
+            <button type="button" class="modal-close" data-close-modal="suspDetailModal">&times;</button>
+        </div>
+        <div class="modal-body" id="suspDetailBody"></div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="suspDetailModal">Close</button>
+        </div>
+    </div>
+</div>
+
+{% if can_manage %}
+<div class="modal-backdrop" id="suspModal">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3 id="suspModalTitle">Add Suspicious Entity</h3>
+            <button type="button" class="modal-close" data-close-modal="suspModal">&times;</button>
+        </div>
+        <form id="suspForm" class="app-form">
+            <div class="modal-body">
+                <input type="hidden" id="editSuspId">
+
+                <div id="linkSection">
+                    <div class="field">
+                        <label for="suLinkMode">Verification Request Link</label>
+                        <select id="suLinkMode">
+                            <option value="new">Create a new linked Verification Request (recommended)</option>
+                            <option value="existing">Link to an existing unlinked Verification Request</option>
+                        </select>
+                        <span class="help-text">In Oracle, each suspicious entity maps 1-to-1 to a Verification Request.</span>
+                    </div>
+
+                    <div id="suNewReqFields" class="field">
+                        <label for="suReportId">Report ID (Logical MySQL FRAUD_REPORT) <span class="req">*</span></label>
+                        <div class="inline-check-row">
+                            <input type="number" id="suReportId" min="1" placeholder="e.g. 101">
+                            <button type="button" class="btn btn-secondary" onclick="FS.checkReportId('suReportId','suReportCheck')">Verify ID</button>
+                        </div>
+                        <div id="suReportCheck" class="report-check-msg" hidden></div>
+                    </div>
+
+                    <div id="suExistingReqFields" class="field" hidden>
+                        <label for="suRequestId">Unlinked Verification Request <span class="req">*</span></label>
+                        <select id="suRequestId">
+                            <option value="">Select verification request...</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="field">
+                        <label for="suType">Entity Type <span class="req">*</span></label>
+                        <select id="suType" required>
+                            {% for t in suspicious_types %}
+                                <option value="{{ t }}">{{ t | replace("_", " ") }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="suRisk">Risk Level</label>
+                        <select id="suRisk">
+                            {% for r in risk_levels %}
+                                <option value="{{ r }}" {% if r == "MEDIUM" %}selected{% endif %}>{{ r }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="field">
+                    <label for="suValue">Suspicious Identifier Value <span class="req">*</span></label>
+                    <input type="text" id="suValue" required maxlength="500" placeholder="e.g. +60123456789, Maybank 1620..., https://fake-bank.my">
+                </div>
+
+                <div class="form-row">
+                    <div class="field">
+                        <label for="suVStatus">Verification Status</label>
+                        <select id="suVStatus">
+                            {% for vs in verification_statuses %}
+                                <option value="{{ vs }}">{{ vs | replace("_", " ") }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="suCStatus">Current Status</label>
+                        <select id="suCStatus">
+                            {% for cs in current_statuses %}
+                                <option value="{{ cs }}" {% if cs == "UNDER_REVIEW" %}selected{% endif %}>{{ cs | replace("_", " ") }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal="suspModal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="saveSuspBtn">Save Entity</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const CAN_MANAGE = {{ "true" if can_manage else "false" }};
+let cachedSusp = [];
+
+async function loadSuspicious() {
+    const params = new URLSearchParams();
+    const s = document.getElementById("suspSearch").value.trim();
+    const t = document.getElementById("suspTypeFilter").value;
+    const r = document.getElementById("suspRiskFilter").value;
+    const v = document.getElementById("suspStatusFilter")?.value || "";
+    if (s) params.set("search", s);
+    if (t) params.set("suspicious_type", t);
+    if (r) params.set("risk_level", r);
+    if (v) params.set("verification_status", v);
+
+    const box = document.getElementById("suspTableBox");
+    box.innerHTML = '<div class="loading-state"><div class="spinner"></div>Loading suspicious entities...</div>';
+    try {
+        const res = await FS.apiFetch(`/suspicious?${params.toString()}`);
+        cachedSusp = res.records || [];
+        document.getElementById("suspCount").textContent = `${cachedSusp.length} entit${cachedSusp.length === 1 ? "y" : "ies"}`;
+        if (!cachedSusp.length) {
+            box.innerHTML = '<div class="empty-state">No suspicious entities found.</div>';
+            return;
+        }
+        box.innerHTML = `
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Type</th>
+                        <th>Identifier Value</th>
+                        <th>Risk Level</th>
+                        <th>Verification</th>
+                        <th>Current Status</th>
+                        <th>Request / Report</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${cachedSusp.map(item => `
+                        <tr>
+                            <td class="id-cell">#SE-${item.suspicious_id}</td>
+                            <td>${FS.escapeHtml(item.suspicious_type.replace(/_/g, " "))}</td>
+                            <td class="wrap-cell"><strong>${FS.escapeHtml(item.suspicious_value)}</strong></td>
+                            <td>${FS.statusPill(item.risk_level)}</td>
+                            <td>${FS.statusPill(item.verification_status)}</td>
+                            <td>${FS.statusPill(item.current_status)}</td>
+                            <td>VR #${item.request_id}${item.report_id ? ` · Rpt #${item.report_id}` : ""}</td>
+                            <td>
+                                <div class="action-group">
+                                    <button type="button" class="btn-icon" title="View details" onclick="viewSusp(${item.suspicious_id})"><i data-lucide="eye"></i></button>
+                                    ${CAN_MANAGE ? `
+                                        <button type="button" class="btn-icon" title="Edit" onclick="openEditSusp(${item.suspicious_id})"><i data-lucide="pencil"></i></button>
+                                        <button type="button" class="btn-icon danger" title="Delete" onclick="deleteSusp(${item.suspicious_id})"><i data-lucide="trash-2"></i></button>
+                                    ` : ""}
+                                </div>
+                            </td>
+                        </tr>`).join("")}
+                </tbody>
+            </table>`;
+        FS.refreshIcons();
+    } catch (err) {
+        box.innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+        FS.toast(err.message, "error");
+    }
+}
+
+async function viewSusp(id) {
+    try {
+        const d = await FS.apiFetch(`/suspicious/${id}`);
+        document.getElementById("suspDetailBody").innerHTML = `
+            <div class="detail-grid">
+                <div class="detail-item"><small>Entity ID</small><strong>#SE-${d.suspicious_id}</strong></div>
+                <div class="detail-item"><small>Type</small><strong>${FS.escapeHtml(d.suspicious_type.replace(/_/g, " "))}</strong></div>
+                <div class="detail-item full"><small>Identifier Value</small><strong>${FS.escapeHtml(d.suspicious_value)}</strong></div>
+                <div class="detail-item"><small>Risk Level</small>${FS.statusPill(d.risk_level)}</div>
+                <div class="detail-item"><small>Verification Status</small>${FS.statusPill(d.verification_status)}</div>
+                <div class="detail-item"><small>Current Status</small>${FS.statusPill(d.current_status)}</div>
+                <div class="detail-item"><small>Linked Request</small><strong>VR #${d.request_id} (Report #${d.report_id ?? "—"})</strong></div>
+                ${d.verification_notes ? `<div class="detail-item full"><small>Verification Notes</small><span>${FS.escapeHtml(d.verification_notes)}</span></div>` : ""}
+            </div>`;
+        FS.openModal("suspDetailModal");
+    } catch (err) {
+        FS.toast(err.message, "error");
+    }
+}
+
+async function loadUnlinkedRequests() {
+    const sel = document.getElementById("suRequestId");
+    if (!sel) return;
+    try {
+        const res = await FS.apiFetch("/verification-requests?unlinked_only=true");
+        sel.innerHTML = '<option value="">Select verification request...</option>' +
+            (res.records || []).map(r => `<option value="${r.request_id}">VR #${r.request_id} (Report #${r.report_id} - ${r.request_status})</option>`).join("");
+    } catch (err) {
+        FS.toast(err.message, "error");
+    }
+}
+
+function toggleLinkMode() {
+    const mode = document.getElementById("suLinkMode").value;
+    document.getElementById("suNewReqFields").hidden = mode !== "new";
+    document.getElementById("suExistingReqFields").hidden = mode !== "existing";
+}
+
+function openCreateSusp() {
+    document.getElementById("suspForm").reset();
+    document.getElementById("editSuspId").value = "";
+    document.getElementById("suspModalTitle").textContent = "Add Suspicious Entity";
+    document.getElementById("linkSection").hidden = false;
+    document.getElementById("suReportCheck").hidden = true;
+    toggleLinkMode();
+    loadUnlinkedRequests();
+    FS.openModal("suspModal");
+}
+
+function openEditSusp(id) {
+    const item = cachedSusp.find(x => x.suspicious_id === id);
+    if (!item) return;
+    document.getElementById("editSuspId").value = item.suspicious_id;
+    document.getElementById("suspModalTitle").textContent = `Edit Suspicious Entity #SE-${item.suspicious_id}`;
+    document.getElementById("linkSection").hidden = true;
+    document.getElementById("suType").value = item.suspicious_type;
+    document.getElementById("suValue").value = item.suspicious_value;
+    document.getElementById("suRisk").value = item.risk_level || "MEDIUM";
+    document.getElementById("suVStatus").value = item.verification_status || "PENDING";
+    document.getElementById("suCStatus").value = item.current_status || "UNDER_REVIEW";
+    FS.openModal("suspModal");
+}
+
+function deleteSusp(id) {
+    FS.confirmAction({
+        title: "Delete Suspicious Entity",
+        message: `Are you sure you want to delete suspicious entity #SE-${id}?`,
+        confirmText: "Delete",
+        danger: true,
+        onConfirm: async () => {
+            try {
+                await FS.apiFetch(`/suspicious/${id}`, { method: "DELETE" });
+                FS.toast("Suspicious entity deleted.", "success");
+                loadSuspicious();
+            } catch (err) {
+                FS.toast(err.message, "error");
+            }
+        },
+    });
+}
+
+let suspTimer;
+document.addEventListener("DOMContentLoaded", () => {
+    loadSuspicious();
+    document.getElementById("suspSearch").addEventListener("input", () => {
+        clearTimeout(suspTimer);
+        suspTimer = setTimeout(loadSuspicious, 250);
+    });
+    document.getElementById("suspTypeFilter").addEventListener("change", loadSuspicious);
+    document.getElementById("suspRiskFilter").addEventListener("change", loadSuspicious);
+    document.getElementById("suspStatusFilter")?.addEventListener("change", loadSuspicious);
+
+    if (CAN_MANAGE) {
+        document.getElementById("addSuspBtn").addEventListener("click", openCreateSusp);
+        document.getElementById("suLinkMode").addEventListener("change", toggleLinkMode);
+        document.getElementById("suspForm").addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const id = document.getElementById("editSuspId").value;
+            const payload = {
+                suspicious_type: document.getElementById("suType").value,
+                suspicious_value: document.getElementById("suValue").value.trim(),
+                risk_level: document.getElementById("suRisk").value,
+                verification_status: document.getElementById("suVStatus").value,
+                current_status: document.getElementById("suCStatus").value,
+            };
+            if (!id) {
+                const mode = document.getElementById("suLinkMode").value;
+                if (mode === "new") {
+                    const rpt = parseInt(document.getElementById("suReportId").value, 10);
+                    if (!rpt) { FS.toast("Please enter a valid Report ID.", "error"); return; }
+                    payload.report_id = rpt;
+                } else {
+                    const req = parseInt(document.getElementById("suRequestId").value, 10);
+                    if (!req) { FS.toast("Please select an unlinked Verification Request.", "error"); return; }
+                    payload.request_id = req;
+                }
+            }
+            const btn = document.getElementById("saveSuspBtn");
+            btn.disabled = true;
+            try {
+                if (id) {
+                    await FS.apiFetch(`/suspicious/${id}`, { method: "PUT", body: payload });
+                    FS.toast("Suspicious entity updated.", "success");
+                } else {
+                    const res = await FS.apiFetch("/suspicious", { method: "POST", body: payload });
+                    FS.toast(res.message, "success");
+                    if (res.report_validation && !res.report_validation.available) {
+                        FS.toast(res.report_validation.message, "warning");
+                    }
+                }
+                FS.closeModal("suspModal");
+                loadSuspicious();
+            } catch (err) {
+                FS.toast(err.message, "error");
+            } finally {
+                btn.disabled = false;
+            }
+        });
+    }
+});
+</script>
+{% endblock %}

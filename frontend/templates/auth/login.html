@@ -3,120 +3,90 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Sign In | FraudShieldMY</title>
-
-    <link rel="stylesheet"
-          href="{{ url_for('static', path='css/auth.css') }}">
+    <title>{{ title or "Sign In | FraudShieldMY" }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='css/auth.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
 </head>
-
-<body>
+<body class="{{ accent_class or '' }}">
 
 <div class="page-wrapper">
 
     <!-- LEFT BRANDING PANEL -->
     <section class="brand-panel">
-
         <div class="brand-logo">
             <div class="shield-icon">🛡</div>
             <span>FraudShield<strong>MY</strong></span>
         </div>
 
         <div class="brand-content">
-
-            <span class="eyebrow">ONLINE FRAUD PROTECTION</span>
-
+            <span class="eyebrow">{{ eyebrow or "ONLINE FRAUD PROTECTION" }}</span>
             <h1>
                 Stay Alert.<br>
                 Stay Protected.<br>
                 <span>Stay Secure.</span>
             </h1>
-
             <p>
-                A centralized platform for reporting,
-                monitoring and managing online scam
-                activities in Malaysia.
+                A centralized Malaysian platform for verifying suspicious entities,
+                reviewing scam reports, and managing digital investigation evidence securely.
             </p>
-
             <div class="security-features">
-
                 <div class="feature">
                     <span>✓</span>
                     <div>
-                        <h4>Fraud Monitoring</h4>
-                        <p>Monitor suspicious activities and reports.</p>
+                        <h4>Argon2id Protection</h4>
+                        <p>Passwords are securely hashed server-side and never exposed.</p>
                     </div>
                 </div>
-
                 <div class="feature">
                     <span>✓</span>
                     <div>
-                        <h4>Identity Verification</h4>
-                        <p>Verify suspicious individuals and entities.</p>
+                        <h4>Role-Based Access</h4>
+                        <p>Separate portals for public users, investigators, and administrators.</p>
                     </div>
                 </div>
-
                 <div class="feature">
                     <span>✓</span>
                     <div>
-                        <h4>Secure Management</h4>
-                        <p>Manage scam information in one platform.</p>
+                        <h4>Evidence Integrity</h4>
+                        <p>Controlled uploads and access-verified file retrieval.</p>
                     </div>
                 </div>
-
             </div>
         </div>
 
         <div class="brand-bottom">
             FRAUDSHIELDMY © 2026
-            <span>Protecting Malaysia Against Online Scams</span>
+            <span>Universiti Teknikal Malaysia Melaka (UTeM)</span>
         </div>
-
     </section>
-
 
     <!-- RIGHT LOGIN PANEL -->
     <section class="login-panel">
-
         <div class="login-container">
-
-            <div class="mobile-logo">
-                FraudShield<strong>MY</strong>
-            </div>
+            <div class="mobile-logo">FraudShield<strong>MY</strong></div>
+            <a href="/" class="auth-back-link">&larr; Back to Home</a>
 
             <div class="login-heading">
-
-                <span class="welcome-label">WELCOME BACK</span>
-
-                <h2>Sign in to your account</h2>
-
-                <p>
-                    Enter your credentials to access
-                    the FraudShieldMY platform.
-                </p>
-
+                <span class="welcome-label">{{ eyebrow or "WELCOME BACK" }}</span>
+                <h2>{{ heading or "Sign in to your account" }}</h2>
+                <p>{{ subtitle or "Enter your credentials to access the FraudShieldMY platform." }}</p>
             </div>
 
-
             {% if error %}
-                <div class="alert alert-error">
-                    {{ error }}
-                </div>
+                <div class="alert alert-error">{{ error }}</div>
             {% endif %}
 
             {% if success %}
-                <div class="alert alert-success">
-                    {{ success }}
-                </div>
+                <div class="alert alert-success">{{ success }}</div>
             {% endif %}
 
-
-            <form action="/login" method="POST">
+            <form action="{{ action_url or '/login' }}" method="POST">
+                {% if next_url %}
+                    <input type="hidden" name="next" value="{{ next_url }}">
+                {% endif %}
 
                 <div class="form-group">
-
                     <label for="username">Username or Email</label>
-
                     <input
                         type="text"
                         id="username"
@@ -125,62 +95,54 @@
                         required
                         autocomplete="username"
                     >
-
                 </div>
-
 
                 <div class="form-group">
-
                     <label for="password">Password</label>
-
-                    <input
-                        type="password"
-                        id="password"
-                        name="password"
-                        placeholder="Enter your password"
-                        required
-                        autocomplete="current-password"
-                    >
-
+                    <div class="password-field-wrap">
+                        <input
+                            type="password"
+                            id="password"
+                            name="password"
+                            placeholder="Enter your password"
+                            required
+                            autocomplete="current-password"
+                            style="padding-right:64px;"
+                        >
+                        <button type="button" class="password-toggle" data-toggle-password="password">SHOW</button>
+                    </div>
                 </div>
-
 
                 <button type="submit" class="btn-login">
                     Sign In
                     <span>→</span>
                 </button>
-
             </form>
 
-
             <div class="register-section">
-
                 <p>
-                    Don't have an account?
-                    <a href="/register">Create an account</a>
+                    Need an account?
+                    <a href="{{ register_url or '/register' }}">{{ register_label or "Create an account" }}</a>
                 </p>
-
-                <a href="/staff/register" class="staff-link">
-                    Staff Registration →
-                </a>
-
             </div>
 
+            <div class="portal-switch">
+                <a href="/login">User Login</a>
+                <a href="/investigator/login">Investigator Login</a>
+                <a href="/admin/login">Admin Login</a>
+            </div>
 
             <div class="security-notice">
                 <span>🔒</span>
-                Your account information is protected.
+                Your session is protected with secure authentication controls.
             </div>
-
         </div>
 
-        <div class="login-footer">
-            © 2026 FraudShieldMY. All rights reserved.
-        </div>
-
+        <div class="login-footer">© 2026 FraudShieldMY. All rights reserved.</div>
     </section>
 
 </div>
 
+<script src="/static/js/auth.js"></script>
 </body>
 </html>

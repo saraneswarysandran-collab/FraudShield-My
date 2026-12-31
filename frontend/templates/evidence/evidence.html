@@ -1,0 +1,318 @@
+{% extends "base_app.html" %}
+{% block breadcrumb %}Evidence Management{% endblock %}
+{% block page_title %}Evidence Management{% endblock %}
+{% block page_subtitle %}Module 4: Securely record, upload, validate, filter, and download fraud evidence files.{% endblock %}
+
+{% block content %}
+<div class="info-banner blue">
+    <i data-lucide="shield"></i>
+    <span>Evidence files are stored privately outside the public web folder with UUID filenames, extension and signature validation, and role-protected downloads. <code>REPORT_ID</code> references Adlina's MySQL <code>FRAUD_REPORT</code> table logically (no cross-DB foreign key).</span>
+</div>
+
+<section class="panel">
+    <div class="toolbar">
+        <div class="toolbar-filters">
+            <input type="search" id="evSearch" placeholder="Search evidence name, description...">
+            <select id="evTypeFilter">
+                <option value="">All Evidence Types</option>
+            </select>
+            <input type="number" id="evReportFilter" min="1" placeholder="Filter Report ID" style="width:140px;">
+            <span class="record-count" id="evCount">0 records</span>
+        </div>
+        <button class="btn btn-primary" type="button" id="addEvBtn">
+            <i data-lucide="upload"></i> Add Evidence
+        </button>
+    </div>
+
+    <div class="table-wrapper" id="evTableBox">
+        <div class="loading-state"><div class="spinner"></div>Loading evidence records...</div>
+    </div>
+</section>
+
+<!-- CREATE / EDIT MODAL -->
+<div class="modal-backdrop" id="evModal">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3 id="evModalTitle">Add Evidence Record</h3>
+            <button type="button" class="modal-close" data-close-modal="evModal">&times;</button>
+        </div>
+        <form id="evForm" class="app-form" enctype="multipart/form-data">
+            <div class="modal-body">
+                <input type="hidden" id="editEvId">
+                <div class="field">
+                    <label for="evName">Evidence Name <span class="req">*</span></label>
+                    <input type="text" id="evName" required maxlength="200" placeholder="e.g. DuitNow Transfer Receipt">
+                </div>
+                <div class="form-row">
+                    <div class="field">
+                        <label for="evType">Evidence Type <span class="req">*</span></label>
+                        <select id="evType" required>
+                            <option value="">Select type...</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label for="evDate">Evidence Date</label>
+                        <input type="date" id="evDate">
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="evReportId">Report ID (Logical MySQL FRAUD_REPORT) <span class="req">*</span></label>
+                    <div class="inline-check-row">
+                        <input type="number" id="evReportId" min="1" required placeholder="e.g. 101">
+                        <button type="button" class="btn btn-secondary" onclick="FS.checkReportId('evReportId','evReportCheck')">Verify ID</button>
+                    </div>
+                    <div id="evReportCheck" class="report-check-msg" hidden></div>
+                </div>
+                <div class="field">
+                    <label for="evDesc">Description</label>
+                    <textarea id="evDesc" maxlength="1000" placeholder="Summarize how this evidence supports the fraud report..."></textarea>
+                </div>
+                <div class="field">
+                    <label for="evFile">Attachment File (optional, max 10 MB)</label>
+                    <input type="file" id="evFile" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.csv,.doc,.docx,.xls,.xlsx,.mp3,.wav,.mp4">
+                    <span class="help-text" id="evFileHelp">Allowed: PDF, images (PNG/JPG/WEBP/GIF), Office docs, TXT/CSV, MP3/WAV/MP4.</span>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal="evModal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="saveEvBtn">Save Evidence</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- DETAIL MODAL -->
+<div class="modal-backdrop" id="evDetailModal">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3>Evidence Details</h3>
+            <button type="button" class="modal-close" data-close-modal="evDetailModal">&times;</button>
+        </div>
+        <div class="modal-body" id="evDetailBody"></div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="evDetailModal">Close</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let cachedEvidence = [];
+let evidenceTypes = [];
+
+async function loadEvidenceTypes() {
+    try {
+        const res = await FS.apiFetch("/evidence-types");
+        evidenceTypes = res.records || [];
+        const filterSel = document.getElementById("evTypeFilter");
+        const formSel = document.getElementById("evType");
+        const opts = evidenceTypes.map(t => `<option value="${t.evidence_type_id}">${FS.escapeHtml(t.type_name)}</option>`).join("");
+        filterSel.innerHTML = '<option value="">All Evidence Types</option>' + opts;
+        formSel.innerHTML = '<option value="">Select type...</option>' + opts;
+    } catch (err) {
+        FS.toast(err.message, "error");
+    }
+}
+
+async function loadEvidence() {
+    const params = new URLSearchParams();
+    const q = document.getElementById("evSearch").value.trim();
+    const tid = document.getElementById("evTypeFilter").value;
+    const rid = document.getElementById("evReportFilter").value.trim();
+    if (q) params.set("search", q);
+    if (tid) params.set("evidence_type_id", tid);
+    if (rid) params.set("report_id", rid);
+
+    const box = document.getElementById("evTableBox");
+    box.innerHTML = '<div class="loading-state"><div class="spinner"></div>Loading evidence records...</div>';
+    try {
+        const res = await FS.apiFetch(`/evidence?${params.toString()}`);
+        cachedEvidence = res.records || [];
+        document.getElementById("evCount").textContent = `${cachedEvidence.length} record(s)`;
+        if (!cachedEvidence.length) {
+            box.innerHTML = '<div class="empty-state">No evidence records found.</div>';
+            return;
+        }
+        box.innerHTML = `
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Evidence Name</th>
+                        <th>Type</th>
+                        <th>Report ID</th>
+                        <th>Date</th>
+                        <th>Attachment</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${cachedEvidence.map(e => `
+                        <tr>
+                            <td class="id-cell">#EV-${e.evidence_id}</td>
+                            <td class="wrap-cell"><strong>${FS.escapeHtml(e.evidence_name)}</strong></td>
+                            <td><span class="pill pill-teal">${FS.escapeHtml(e.type_name || `Type #${e.evidence_type_id}`)}</span></td>
+                            <td>#${FS.escapeHtml(e.report_id)}</td>
+                            <td>${FS.formatDate(e.evidence_date)}</td>
+                            <td>
+                                ${e.has_file
+                                    ? `<a href="${FS.escapeHtml(e.download_url)}" class="btn btn-secondary btn-sm"><i data-lucide="download"></i> Download</a>`
+                                    : `<span class="pill pill-slate">NO FILE</span>`}
+                            </td>
+                            <td>
+                                <div class="action-group">
+                                    <button type="button" class="btn-icon" title="View details" onclick="viewEv(${e.evidence_id})"><i data-lucide="eye"></i></button>
+                                    <button type="button" class="btn-icon" title="Edit / Replace file" onclick="openEditEv(${e.evidence_id})"><i data-lucide="pencil"></i></button>
+                                    <button type="button" class="btn-icon danger" title="Delete" onclick="deleteEv(${e.evidence_id})"><i data-lucide="trash-2"></i></button>
+                                </div>
+                            </td>
+                        </tr>`).join("")}
+                </tbody>
+            </table>`;
+        FS.refreshIcons();
+    } catch (err) {
+        box.innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+        FS.toast(err.message, "error");
+    }
+}
+
+async function viewEv(id) {
+    try {
+        const e = await FS.apiFetch(`/evidence/${id}`);
+        document.getElementById("evDetailBody").innerHTML = `
+            <div class="detail-grid">
+                <div class="detail-item"><small>Evidence ID</small><strong>#EV-${e.evidence_id}</strong></div>
+                <div class="detail-item"><small>Evidence Type</small><strong>${FS.escapeHtml(e.type_name || `Type #${e.evidence_type_id}`)}</strong></div>
+                <div class="detail-item full"><small>Evidence Name</small><strong>${FS.escapeHtml(e.evidence_name)}</strong></div>
+                <div class="detail-item"><small>Report ID (MySQL)</small><strong>#${FS.escapeHtml(e.report_id)}</strong></div>
+                <div class="detail-item"><small>Evidence Date</small><strong>${FS.formatDate(e.evidence_date)}</strong></div>
+                <div class="detail-item full"><small>Description</small><span>${FS.escapeHtml(e.evidence_description || "—")}</span></div>
+                <div class="detail-item full">
+                    <small>Attachment</small>
+                    ${e.has_file
+                        ? `<a href="${FS.escapeHtml(e.download_url)}" class="btn btn-primary btn-sm" style="margin-top:6px;"><i data-lucide="download"></i> Download Evidence File</a>`
+                        : `<span>No file uploaded yet.</span>`}
+                </div>
+            </div>`;
+        FS.refreshIcons();
+        FS.openModal("evDetailModal");
+    } catch (err) {
+        FS.toast(err.message, "error");
+    }
+}
+
+function openCreateEv() {
+    document.getElementById("evForm").reset();
+    document.getElementById("editEvId").value = "";
+    document.getElementById("evModalTitle").textContent = "Add Evidence Record";
+    document.getElementById("evReportCheck").hidden = true;
+    document.getElementById("evFileHelp").textContent = "Allowed: PDF, images (PNG/JPG/WEBP/GIF), Office docs, TXT/CSV, MP3/WAV/MP4.";
+    FS.openModal("evModal");
+}
+
+function openEditEv(id) {
+    const e = cachedEvidence.find(x => x.evidence_id === id);
+    if (!e) return;
+    document.getElementById("editEvId").value = e.evidence_id;
+    document.getElementById("evModalTitle").textContent = `Edit Evidence #EV-${e.evidence_id}`;
+    document.getElementById("evName").value = e.evidence_name || "";
+    document.getElementById("evType").value = e.evidence_type_id || "";
+    document.getElementById("evReportId").value = e.report_id || "";
+    document.getElementById("evDesc").value = e.evidence_description || "";
+    document.getElementById("evDate").value = e.evidence_date ? String(e.evidence_date).slice(0, 10) : "";
+    document.getElementById("evFile").value = "";
+    document.getElementById("evReportCheck").hidden = true;
+    document.getElementById("evFileHelp").textContent = e.has_file
+        ? "Selecting a new file will securely replace the existing attachment."
+        : "No attachment yet. Select a file to upload.";
+    FS.openModal("evModal");
+}
+
+function deleteEv(id) {
+    const e = cachedEvidence.find(x => x.evidence_id === id);
+    const name = e ? e.evidence_name : `#EV-${id}`;
+    FS.confirmAction({
+        title: "Delete Evidence Record",
+        message: `Are you sure you want to delete "${name}" (#EV-${id}) and its attached file?`,
+        confirmText: "Delete Evidence",
+        danger: true,
+        onConfirm: async () => {
+            try {
+                await FS.apiFetch(`/evidence/${id}`, { method: "DELETE" });
+                FS.toast("Evidence record deleted.", "success");
+                loadEvidence();
+            } catch (err) {
+                FS.toast(err.message, "error");
+            }
+        },
+    });
+}
+
+let evTimer;
+document.addEventListener("DOMContentLoaded", async () => {
+    await loadEvidenceTypes();
+    loadEvidence();
+    document.getElementById("addEvBtn").addEventListener("click", openCreateEv);
+    document.getElementById("evTypeFilter").addEventListener("change", loadEvidence);
+    document.getElementById("evReportFilter").addEventListener("input", () => {
+        clearTimeout(evTimer);
+        evTimer = setTimeout(loadEvidence, 300);
+    });
+    document.getElementById("evSearch").addEventListener("input", () => {
+        clearTimeout(evTimer);
+        evTimer = setTimeout(loadEvidence, 250);
+    });
+
+    document.getElementById("evForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const id = document.getElementById("editEvId").value;
+        const fileInput = document.getElementById("evFile");
+        const file = fileInput.files[0];
+        const btn = document.getElementById("saveEvBtn");
+        btn.disabled = true;
+
+        try {
+            if (!id) {
+                const fd = new FormData();
+                fd.append("evidence_name", document.getElementById("evName").value.trim());
+                fd.append("evidence_type_id", document.getElementById("evType").value);
+                fd.append("report_id", document.getElementById("evReportId").value);
+                const desc = document.getElementById("evDesc").value.trim();
+                const dt = document.getElementById("evDate").value;
+                if (desc) fd.append("evidence_description", desc);
+                if (dt) fd.append("evidence_date", dt);
+                if (file) fd.append("file", file);
+
+                const res = await FS.apiFetch("/api/evidence/upload", { method: "POST", body: fd });
+                FS.toast(res.message, "success");
+                if (res.report_validation && !res.report_validation.available) {
+                    FS.toast(res.report_validation.message, "warning");
+                }
+            } else {
+                const payload = {
+                    evidence_name: document.getElementById("evName").value.trim(),
+                    evidence_type_id: parseInt(document.getElementById("evType").value, 10),
+                    report_id: parseInt(document.getElementById("evReportId").value, 10),
+                    evidence_description: document.getElementById("evDesc").value.trim() || null,
+                    evidence_date: document.getElementById("evDate").value || null,
+                };
+                await FS.apiFetch(`/evidence/${id}`, { method: "PUT", body: payload });
+                if (file) {
+                    const fd = new FormData();
+                    fd.append("file", file);
+                    await FS.apiFetch(`/api/evidence/${id}/file`, { method: "POST", body: fd });
+                }
+                FS.toast("Evidence record updated.", "success");
+            }
+            FS.closeModal("evModal");
+            loadEvidence();
+        } catch (err) {
+            FS.toast(err.message, "error");
+        } finally {
+            btn.disabled = false;
+        }
+    });
+});
+</script>
+{% endblock %}

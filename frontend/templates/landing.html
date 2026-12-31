@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title or "FraudShieldMY | Online Scam Reporting & Verification" }}</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body class="landing-body">
+
+<header class="landing-nav">
+    <div class="landing-nav-inner">
+        <a href="/" class="landing-brand">
+            <span class="landing-brand-icon"><i data-lucide="shield-check" style="width:21px;height:21px;"></i></span>
+            <span>FraudShield<span class="my">MY</span></span>
+        </a>
+        <nav class="landing-links">
+            <a href="#modules" class="landing-link">Modules</a>
+            <a href="#architecture" class="landing-link">Architecture</a>
+            <a href="/investigator/login" class="landing-link">Investigator Portal</a>
+            <a href="/admin/login" class="landing-link">Admin Portal</a>
+            {% if user %}
+                <a href="{{ dashboard_url }}" class="btn-nav-primary">Go to Dashboard</a>
+            {% else %}
+                <a href="/login" class="landing-link">Sign In</a>
+                <a href="/register" class="btn-nav-primary">Create Account</a>
+            {% endif %}
+        </nav>
+    </div>
+</header>
+
+<section class="hero-section">
+    <div class="hero-inner">
+        <div class="hero-copy">
+            <span class="hero-badge"><i data-lucide="shield" style="width:14px;height:14px;"></i> Malaysia Online Scam Protection</span>
+            <h1>Verify Suspicious Entities &amp; Manage Fraud <span>Evidence Securely.</span></h1>
+            <p>
+                FraudShieldMY connects public users, investigators, and administrators on a unified
+                anti-scam platform to verify phone numbers, bank accounts, and websites while preserving
+                digital evidence integrity.
+            </p>
+            <div class="hero-actions">
+                {% if user %}
+                    <a href="{{ dashboard_url }}" class="btn-hero-primary">Open My Dashboard &rarr;</a>
+                {% else %}
+                    <a href="/register" class="btn-hero-primary">Register as Public User &rarr;</a>
+                    <a href="/login" class="btn-hero-secondary">Sign In to Portal</a>
+                {% endif %}
+            </div>
+        </div>
+
+        <aside class="hero-card">
+            <h3><i data-lucide="lock" style="width:16px;height:16px;color:#7DD3FC;"></i> Select Your Access Portal</h3>
+            <div class="portal-stack">
+                <a href="/login" class="portal-tile">
+                    <div>
+                        <strong>Public User Portal</strong>
+                        <small>Check verified scams &amp; submit verification requests</small>
+                    </div>
+                    <i data-lucide="arrow-right" style="width:18px;height:18px;"></i>
+                </a>
+                <a href="/investigator/login" class="portal-tile">
+                    <div>
+                        <strong>Investigator Portal</strong>
+                        <small>Review requests, entities &amp; manage evidence files</small>
+                    </div>
+                    <i data-lucide="arrow-right" style="width:18px;height:18px;"></i>
+                </a>
+                <a href="/admin/login" class="portal-tile">
+                    <div>
+                        <strong>Administrator Console</strong>
+                        <small>Full user, staff, verification &amp; evidence control</small>
+                    </div>
+                    <i data-lucide="arrow-right" style="width:18px;height:18px;"></i>
+                </a>
+            </div>
+        </aside>
+    </div>
+</section>
+
+<section class="landing-section" id="modules">
+    <div class="section-title">
+        <span>Platform Capabilities</span>
+        <h2>Built for Real-World Fraud Risk &amp; Evidence Workflows</h2>
+        <p>Focused on Module 1 (User Management &amp; Fraud Risk) and Module 4 (Evidence Management) within the UTeM FraudShieldMY ecosystem.</p>
+    </div>
+
+    <div class="feature-grid">
+        <div class="feature-card">
+            <div class="feature-icon"><i data-lucide="user-check"></i></div>
+            <h3>Role-Based Access Control</h3>
+            <p>Dedicated portals and backend authorization for Users, Investigators, and Administrators with Argon2id password hashing.</p>
+        </div>
+        <div class="feature-card">
+            <div class="feature-icon amber"><i data-lucide="shield-alert"></i></div>
+            <h3>Suspicious Entity Registry</h3>
+            <p>Track and verify suspicious Malaysian phone numbers, bank accounts, websites, e-wallets, and social media accounts.</p>
+        </div>
+        <div class="feature-card">
+            <div class="feature-icon teal"><i data-lucide="paperclip"></i></div>
+            <h3>Secure Evidence Storage</h3>
+            <p>Upload, categorise, validate, and download case evidence files safely with type checks and access-controlled retrieval.</p>
+        </div>
+    </div>
+</section>
+
+<section class="arch-strip" id="architecture">
+    <div class="landing-section">
+        <div class="section-title">
+            <span>Multi-Database Design</span>
+            <h2>Four-Database Distributed Architecture</h2>
+            <p>Module 1 and Module 4 operate exclusively on Oracle while integrating logically with teammate modules.</p>
+        </div>
+
+        <div class="db-pills">
+            <div class="db-pill active-db">
+                <strong>Oracle Database</strong>
+                <span>Module 1 (Sara) &amp; Module 4 (Idham) &middot; Active Scope</span>
+            </div>
+            <div class="db-pill">
+                <strong>MySQL</strong>
+                <span>Module 2 (Adlina) &middot; Fraud Incident Reporting</span>
+            </div>
+            <div class="db-pill">
+                <strong>SQL Server</strong>
+                <span>Module 3 (Syu) &middot; Case Investigation</span>
+            </div>
+            <div class="db-pill">
+                <strong>PostgreSQL</strong>
+                <span>Module 5 (Airel) &middot; Fraud Analytics &amp; Alerts</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<footer class="landing-footer">
+    <div class="landing-footer-inner">
+        <span>&copy; 2026 FraudShieldMY &middot; Universiti Teknikal Malaysia Melaka (UTeM)</span>
+        <span>Online Scam Reporting, Verification &amp; Evidence Platform</span>
+    </div>
+</footer>
+
+<script>
+    if (window.lucide) lucide.createIcons();
+</script>
+</body>
+</html>
