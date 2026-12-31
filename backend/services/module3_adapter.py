@@ -1,10 +1,44 @@
 import copy
+import logging
 import os
 from datetime import date, datetime
 from typing import Any
 
+from fastapi import HTTPException
 
 from backend.database.sqlserver import get_connection as get_sqlserver_connection
+
+logger = logging.getLogger("fraudshield.module3")
+
+
+def _map_sqlserver_error(error: Exception, deleting: bool = False) -> HTTPException:
+    """Convert pyodbc/SQL Server exceptions into safe, accurate HTTP responses."""
+    msg = str(error)
+    logger.warning("SQL Server Module 3 error: %s", type(error).__name__)
+    if "547" in msg or "REFERENCE constraint" in msg or "FOREIGN KEY constraint" in msg:
+        if deleting:
+            return HTTPException(
+                status_code=409,
+                detail="Cannot delete this record because related investigation records exist.",
+            )
+        return HTTPException(
+            status_code=400,
+            detail="Referenced case or investigator record does not exist.",
+        )
+    if "2627" in msg or "2601" in msg or "UNIQUE KEY" in msg or "duplicate key" in msg.lower():
+        return HTTPException(
+            status_code=409,
+            detail="A record with this unique value already exists.",
+        )
+    if "08001" in msg or "08S01" in msg or "HYT00" in msg or "Login timeout" in msg:
+        return HTTPException(
+            status_code=503,
+            detail="SQL Server database is currently unavailable.",
+        )
+    return HTTPException(
+        status_code=500,
+        detail="A SQL Server error occurred while processing the request.",
+    )
 
 # ==========================================================
 # SYU'S ORIGINAL DEMONSTRATION DATA (preserved from Module3)
@@ -141,9 +175,11 @@ def get_data_mode() -> str:
 # ==========================================================
 
 def _live_get_all_cases() -> list[dict[str, Any]]:
-    conn = get_sqlserver_connection()
-    cursor = conn.cursor()
+    conn = None
+    cursor = None
     try:
+        conn = get_sqlserver_connection()
+        cursor = conn.cursor()
         cursor.execute("""
             SELECT
                 fc.CaseID,
@@ -177,15 +213,25 @@ def _live_get_all_cases() -> list[dict[str, Any]]:
             }
             for row in rows
         ]
+    except Exception as err:
+        raise _map_sqlserver_error(err)
     finally:
-        cursor.close()
-        conn.close()
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 
 def _live_get_case_by_id(case_id: str) -> dict[str, Any] | None:
-    conn = get_sqlserver_connection()
-    cursor = conn.cursor()
     try:
+        numeric_id = int(case_id)
+    except (ValueError, TypeError):
+        return None
+    conn = None
+    cursor = None
+    try:
+        conn = get_sqlserver_connection()
+        cursor = conn.cursor()
         cursor.execute("""
             SELECT
                 fc.CaseID,
@@ -202,7 +248,7 @@ def _live_get_case_by_id(case_id: str) -> dict[str, Any] | None:
             LEFT JOIN INVESTIGATOR i
                 ON fc.InvestigatorID = i.InvestigatorID
             WHERE fc.CaseID = ?
-        """, (int(case_id),))
+        """, (numeric_id,))
         row = cursor.fetchone()
         if not row:
             return None
@@ -220,26 +266,36 @@ def _live_get_case_by_id(case_id: str) -> dict[str, Any] | None:
             "DESCRIPTION": data.get("caseDescription") or "",
         }
     finally:
-        cursor.close()
-        conn.close()
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 
 def _live_get_all_investigators() -> list[dict[str, Any]]:
-    conn = get_sqlserver_connection()
-    cursor = conn.cursor()
+    conn = None
+    cursor = None
     try:
+        conn = get_sqlserver_connection()
+        cursor = conn.cursor()
         cursor.execute("SELECT * FROM INVESTIGATOR ORDER BY InvestigatorID")
         columns = [column[0] for column in cursor.description]
         return [dict(zip(columns, row)) for row in cursor.fetchall()]
+    except Exception as err:
+        raise _map_sqlserver_error(err)
     finally:
-        cursor.close()
-        conn.close()
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 
 def _live_get_all_progress() -> list[dict[str, Any]]:
-    conn = get_sqlserver_connection()
-    cursor = conn.cursor()
+    conn = None
+    cursor = None
     try:
+        conn = get_sqlserver_connection()
+        cursor = conn.cursor()
         cursor.execute("""
             SELECT
                 ip.ProgressID,
@@ -270,16 +326,21 @@ def _live_get_all_progress() -> list[dict[str, Any]]:
                 "STATUS": item.get("progressStatus") or "Pending",
             })
         return result
+    except Exception as err:
+        raise _map_sqlserver_error(err)
     finally:
-        cursor.close()
-        conn.close()
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 
 def _live_create_case(data: dict[str, Any]) -> dict[str, Any]:
-    conn = get_sqlserver_connection()
-    cursor = conn.cursor()
-
+    conn = None
+    cursor = None
     try:
+        conn = get_sqlserver_connection()
+        cursor = conn.cursor()
         cursor.execute("""
             INSERT INTO FRAUD_CASE (
                 ReportID,
@@ -312,13 +373,16 @@ def _live_create_case(data: dict[str, Any]) -> dict[str, Any]:
             "message": "Case created successfully"
         }
 
-    except Exception:
-        conn.rollback()
-        raise
+    except Exception as err:
+        if conn:
+            conn.rollback()
+        raise _map_sqlserver_error(err)
 
     finally:
-        cursor.close()
-        conn.close()
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 # ==========================================================
 # PUBLIC ADAPTER METHODS (Demo / Auto / Live)
@@ -456,22 +520,31 @@ ALLOWED_CASE_STATUSES = ("Open", "Under Investigation", "Closed")
 
 
 def _live_update_case_status(case_id: str, new_status: str) -> bool:
-    conn = get_sqlserver_connection()
-    cursor = conn.cursor()
     try:
+        numeric_id = int(case_id)
+    except (ValueError, TypeError):
+        return False
+    conn = None
+    cursor = None
+    try:
+        conn = get_sqlserver_connection()
+        cursor = conn.cursor()
         cursor.execute(
             "UPDATE FRAUD_CASE SET caseStatus = ? WHERE CaseID = ?",
-            (new_status, int(case_id)),
+            (new_status, numeric_id),
         )
         updated = cursor.rowcount > 0
         conn.commit()
         return updated
-    except Exception:
-        conn.rollback()
-        raise
+    except Exception as err:
+        if conn:
+            conn.rollback()
+        raise _map_sqlserver_error(err)
     finally:
-        cursor.close()
-        conn.close()
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 
 def update_case_status_payload(case_id: str, new_status: str) -> dict[str, Any]:
@@ -513,10 +586,11 @@ def update_case_status_payload(case_id: str, new_status: str) -> dict[str, Any]:
 # ==========================================================
 
 def _live_update_case(case_id: int, data: dict[str, Any]) -> bool:
-    conn = get_sqlserver_connection()
-    cursor = conn.cursor()
-
+    conn = None
+    cursor = None
     try:
+        conn = get_sqlserver_connection()
+        cursor = conn.cursor()
         cursor.execute("""
             UPDATE FRAUD_CASE
             SET
@@ -545,13 +619,16 @@ def _live_update_case(case_id: int, data: dict[str, Any]) -> bool:
         conn.commit()
         return updated
 
-    except Exception:
-        conn.rollback()
-        raise
+    except Exception as err:
+        if conn:
+            conn.rollback()
+        raise _map_sqlserver_error(err)
 
     finally:
-        cursor.close()
-        conn.close()
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 
 def update_case_payload(
@@ -579,10 +656,11 @@ def update_case_payload(
 
 
 def _live_delete_case(case_id: int) -> bool:
-    conn = get_sqlserver_connection()
-    cursor = conn.cursor()
-
+    conn = None
+    cursor = None
     try:
+        conn = get_sqlserver_connection()
+        cursor = conn.cursor()
         cursor.execute("""
             DELETE FROM FRAUD_CASE
             WHERE CaseID = ?
@@ -592,13 +670,16 @@ def _live_delete_case(case_id: int) -> bool:
         conn.commit()
         return deleted
 
-    except Exception:
-        conn.rollback()
-        raise
+    except Exception as err:
+        if conn:
+            conn.rollback()
+        raise _map_sqlserver_error(err, deleting=True)
 
     finally:
-        cursor.close()
-        conn.close()
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 
 def delete_case_payload(case_id: int) -> dict[str, Any]:
@@ -608,7 +689,12 @@ def delete_case_payload(case_id: int) -> dict[str, Any]:
             "Case deletion requires live SQL Server mode."
         )
 
-    deleted = _live_delete_case(case_id)
+    try:
+        deleted = _live_delete_case(case_id)
+    except HTTPException:
+        raise
+    except Exception as err:
+        raise _map_sqlserver_error(err, deleting=True)
 
     return {
         "deleted": deleted,
@@ -622,10 +708,11 @@ def delete_case_payload(case_id: int) -> dict[str, Any]:
 # ==========================================================
 
 def _live_create_progress(data: dict[str, Any]) -> dict[str, Any]:
-    conn = get_sqlserver_connection()
-    cursor = conn.cursor()
-
+    conn = None
+    cursor = None
     try:
+        conn = get_sqlserver_connection()
+        cursor = conn.cursor()
         cursor.execute("""
             INSERT INTO INVESTIGATION_PROGRESS (
                 CaseID,
@@ -650,13 +737,16 @@ def _live_create_progress(data: dict[str, Any]) -> dict[str, Any]:
             "message": "Investigation progress created successfully",
         }
 
-    except Exception:
-        conn.rollback()
-        raise
+    except Exception as err:
+        if conn:
+            conn.rollback()
+        raise _map_sqlserver_error(err)
 
     finally:
-        cursor.close()
-        conn.close()
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 
 def create_progress_payload(data: dict[str, Any]) -> dict[str, Any]:
@@ -674,10 +764,11 @@ def create_progress_payload(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _live_update_progress(progress_id: int, data: dict[str, Any]) -> bool:
-    conn = get_sqlserver_connection()
-    cursor = conn.cursor()
-
+    conn = None
+    cursor = None
     try:
+        conn = get_sqlserver_connection()
+        cursor = conn.cursor()
         cursor.execute("""
             UPDATE INVESTIGATION_PROGRESS
             SET
@@ -698,13 +789,16 @@ def _live_update_progress(progress_id: int, data: dict[str, Any]) -> bool:
         conn.commit()
         return updated
 
-    except Exception:
-        conn.rollback()
-        raise
+    except Exception as err:
+        if conn:
+            conn.rollback()
+        raise _map_sqlserver_error(err)
 
     finally:
-        cursor.close()
-        conn.close()
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 
 def update_progress_payload(
@@ -727,10 +821,11 @@ def update_progress_payload(
 
 
 def _live_delete_progress(progress_id: int) -> bool:
-    conn = get_sqlserver_connection()
-    cursor = conn.cursor()
-
+    conn = None
+    cursor = None
     try:
+        conn = get_sqlserver_connection()
+        cursor = conn.cursor()
         cursor.execute("""
             DELETE FROM INVESTIGATION_PROGRESS
             WHERE ProgressID = ?
@@ -740,13 +835,16 @@ def _live_delete_progress(progress_id: int) -> bool:
         conn.commit()
         return deleted
 
-    except Exception:
-        conn.rollback()
-        raise
+    except Exception as err:
+        if conn:
+            conn.rollback()
+        raise _map_sqlserver_error(err, deleting=True)
 
     finally:
-        cursor.close()
-        conn.close()
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 
 def delete_progress_payload(progress_id: int) -> dict[str, Any]:
@@ -770,10 +868,11 @@ def delete_progress_payload(progress_id: int) -> dict[str, Any]:
 # ==========================================================
 
 def _live_create_investigator(data: dict[str, Any]) -> dict[str, Any]:
-    conn = get_sqlserver_connection()
-    cursor = conn.cursor()
-
+    conn = None
+    cursor = None
     try:
+        conn = get_sqlserver_connection()
+        cursor = conn.cursor()
         cursor.execute("""
             INSERT INTO INVESTIGATOR (
                 investigatorName,
@@ -796,13 +895,16 @@ def _live_create_investigator(data: dict[str, Any]) -> dict[str, Any]:
             "message": "Investigator created successfully",
         }
 
-    except Exception:
-        conn.rollback()
-        raise
+    except Exception as err:
+        if conn:
+            conn.rollback()
+        raise _map_sqlserver_error(err)
 
     finally:
-        cursor.close()
-        conn.close()
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 
 def create_investigator_payload(data: dict[str, Any]) -> dict[str, Any]:
@@ -823,10 +925,11 @@ def _live_update_investigator(
     investigator_id: int,
     data: dict[str, Any],
 ) -> bool:
-    conn = get_sqlserver_connection()
-    cursor = conn.cursor()
-
+    conn = None
+    cursor = None
     try:
+        conn = get_sqlserver_connection()
+        cursor = conn.cursor()
         cursor.execute("""
             UPDATE INVESTIGATOR
             SET
@@ -845,13 +948,16 @@ def _live_update_investigator(
         conn.commit()
         return updated
 
-    except Exception:
-        conn.rollback()
-        raise
+    except Exception as err:
+        if conn:
+            conn.rollback()
+        raise _map_sqlserver_error(err)
 
     finally:
-        cursor.close()
-        conn.close()
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 
 def update_investigator_payload(
@@ -874,10 +980,11 @@ def update_investigator_payload(
 
 
 def _live_delete_investigator(investigator_id: int) -> bool:
-    conn = get_sqlserver_connection()
-    cursor = conn.cursor()
-
+    conn = None
+    cursor = None
     try:
+        conn = get_sqlserver_connection()
+        cursor = conn.cursor()
         cursor.execute("""
             DELETE FROM INVESTIGATOR
             WHERE InvestigatorID = ?
@@ -887,13 +994,16 @@ def _live_delete_investigator(investigator_id: int) -> bool:
         conn.commit()
         return deleted
 
-    except Exception:
-        conn.rollback()
-        raise
+    except Exception as err:
+        if conn:
+            conn.rollback()
+        raise _map_sqlserver_error(err, deleting=True)
 
     finally:
-        cursor.close()
-        conn.close()
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 
 def delete_investigator_payload(
@@ -905,10 +1015,74 @@ def delete_investigator_payload(
             "Deleting investigators requires live SQL Server mode."
         )
 
-    deleted = _live_delete_investigator(investigator_id)
+    try:
+        deleted = _live_delete_investigator(investigator_id)
+    except HTTPException:
+        raise
+    except Exception as err:
+        raise _map_sqlserver_error(err, deleting=True)
 
     return {
         "deleted": deleted,
         "InvestigatorID": investigator_id,
         "data_source": "live",
     }
+
+
+def get_investigator_by_id_payload(investigator_id: int) -> dict[str, Any] | None:
+    if get_data_mode() != "live":
+        return next(
+            (copy.deepcopy(i) for i in DEMO_INVESTIGATORS if str(i["InvestigatorID"]) == str(investigator_id)),
+            None,
+        )
+    conn = None
+    cursor = None
+    try:
+        conn = get_sqlserver_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM INVESTIGATOR WHERE InvestigatorID = ?", (int(investigator_id),))
+        row = cursor.fetchone()
+        if not row:
+            return None
+        cols = [c[0] for c in cursor.description]
+        return dict(zip(cols, row))
+    except Exception as err:
+        raise _map_sqlserver_error(err)
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
+
+
+def get_progress_by_id_payload(progress_id: int) -> dict[str, Any] | None:
+    if get_data_mode() != "live":
+        return next(
+            (copy.deepcopy(a) for a in _demo_activities_state if str(a["ACTIVITY_ID"]) == str(progress_id)),
+            None,
+        )
+    conn = None
+    cursor = None
+    try:
+        conn = get_sqlserver_connection()
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT ip.ProgressID, ip.CaseID, ip.progressDescription, ip.progressDate, ip.progressStatus,
+                   i.investigatorName
+            FROM INVESTIGATION_PROGRESS ip
+            LEFT JOIN FRAUD_CASE fc ON ip.CaseID = fc.CaseID
+            LEFT JOIN INVESTIGATOR i ON fc.InvestigatorID = i.InvestigatorID
+            WHERE ip.ProgressID = ?
+        """, (int(progress_id),))
+        row = cursor.fetchone()
+        if not row:
+            return None
+        cols = [c[0] for c in cursor.description]
+        return dict(zip(cols, row))
+    except Exception as err:
+        raise _map_sqlserver_error(err)
+    finally:
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()

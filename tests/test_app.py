@@ -24,6 +24,9 @@ if str(ROOT_DIR) not in sys.path:
 os.environ.setdefault("SESSION_SECRET", "test-session-secret-key-for-automated-tests-123456")
 os.environ.setdefault("INVESTIGATOR_REGISTRATION_CODE", "INV-TEST-CODE")
 os.environ.setdefault("ADMIN_REGISTRATION_CODE", "ADM-TEST-CODE")
+os.environ["MODULE2_DATA_MODE"] = "demo"
+os.environ["MODULE3_DATA_MODE"] = "demo"
+os.environ["MODULE5_DATA_MODE"] = "demo"
 
 from backend.auth.security import hash_password, verify_password
 from backend.core.db_utils import map_oracle_error, serialize_row
@@ -544,7 +547,7 @@ class TestFraudShieldMY(unittest.TestCase):
             self.assertIn("/module3/cases", dash.text)
             self.assertIn("/module5/analytics", dash.text)
             self.assertIn("Pending Integration", dash.text)
-            self.assertIn("Back to Main Page", dash.text)
+            self.assertIn("Main Page", dash.text)
 
             # Module 3 pages render with clear DEMO MODE banner
             for path in [
@@ -596,9 +599,17 @@ class TestFraudShieldMY(unittest.TestCase):
         orig_cases = list(module3_adapter._demo_cases_state)
         orig_alerts = [dict(a) for a in module5_adapter._demo_alerts_state]
         try:
-            r = self.client.post("/module3/api/cases", json={
+            bad = self.client.post("/module3/api/cases", json={
                 "ReportID": "FR099",
                 "InvestigatorID": "INV001",
+                "caseTitle": "Invalid String IDs",
+                "caseStatus": "Open",
+            })
+            self.assertEqual(bad.status_code, 422)
+
+            r = self.client.post("/module3/api/cases", json={
+                "ReportID": 99,
+                "InvestigatorID": 1,
                 "caseTitle": "Demo Test Case",
                 "caseStatus": "Open",
             })

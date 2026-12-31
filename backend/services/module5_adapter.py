@@ -1,11 +1,51 @@
 import copy
+import logging
 import os
 from collections import Counter
 from datetime import datetime
 from typing import Any
 
+from fastapi import HTTPException
+
 from backend.database.mysql import get_connection as get_mysql_connection
 from backend.database.postgresql import get_connection as get_postgresql_connection
+
+logger = logging.getLogger("fraudshield.module5")
+
+
+def _map_pg_error(error: Exception, deleting: bool = False) -> HTTPException:
+    """Map PostgreSQL/psycopg exceptions into safe HTTP status codes."""
+    sqlstate = getattr(error, "sqlstate", None)
+    logger.warning("PostgreSQL Module 5 error: %s (sqlstate=%s)", type(error).__name__, sqlstate)
+    if sqlstate == "23505":
+        return HTTPException(
+            status_code=409,
+            detail="A record with this unique combination already exists.",
+        )
+    if sqlstate == "23503":
+        if deleting:
+            return HTTPException(
+                status_code=409,
+                detail="Cannot delete this record because related records depend on it.",
+            )
+        return HTTPException(
+            status_code=400,
+            detail="Referenced notification record does not exist.",
+        )
+    if sqlstate in ("23514", "23502", "22P02"):
+        return HTTPException(
+            status_code=400,
+            detail="Input violates a required field or database constraint.",
+        )
+    if sqlstate and sqlstate.startswith("08") or type(error).__name__ in ("OperationalError", "TimeoutError"):
+        return HTTPException(
+            status_code=503,
+            detail="PostgreSQL database is currently unavailable.",
+        )
+    return HTTPException(
+        status_code=500,
+        detail="A PostgreSQL error occurred while processing the request.",
+    )
 
 # ==========================================================
 # AIREL'S ORIGINAL DEMONSTRATION DATA (preserved from Module5)
@@ -365,6 +405,93 @@ def _build_live_fraud_analysis(statistics: list[dict[str, Any]]) -> dict[str, An
 # PUBLIC ADAPTER METHODS (Demo / Auto / Live)
 # ==========================================================
 
+def _build_pg_fallback_analytics(rows: list[dict[str, Any]], mysql_error_name: str) -> dict[str, Any]:
+    """Build honest live analytics from PostgreSQL fraud_analyze when MySQL is unreachable."""
+    category_counts: dict[str, int] = {}
+    trend_counts: dict[str, int] = {}
+    total_reports = 0
+    total_suspicious = 0
+    total_neutralized = 0
+    recent = []
+    for r in rows:
+        label = f"Fraud Type #{r.get('fraudtypeid')}"
+        cnt = int(r.get("total_report") or 0)
+        total_reports += cnt
+        total_suspicious += int(r.get("total_suspicious") or 0)
+        total_neutralized += int(r.get("total_neutralized") or 0)
+        category_counts[label] = category_counts.get(label, 0) + cnt
+        pstart = r.get("period_start")
+        period = pstart.strftime("%Y-%m") if hasattr(pstart, "strftime") else str(pstart or "N/A")
+        trend_counts[period] = trend_counts.get(period, 0) + cnt
+        recent.append({
+            "report_id": f"AN-{r.get('analyze_id')}",
+            "category": label,
+            "date_reported": str(pstart or "N/A"),
+            "status": str(r.get("period_type") or "Stored"),
+            "status_class": _status_class(str(r.get("period_type") or "Stored")),
+        })
+    most_reported = max(category_counts, key=category_counts.get) if category_counts else "N/A"
+    sorted_periods = sorted(trend_counts.keys())
+    return {
+        "total_reports": total_reports,
+        "pending_reports": total_suspicious,
+        "verified_reports": total_neutralized,
+        "most_reported_scam": most_reported,
+        "recent_reports": recent[:5],
+        "category_labels": list(category_counts.keys()),
+        "category_values": list(category_counts.values()),
+        "status_labels": ["Suspicious", "Neutralized"],
+        "status_values": [total_suspicious, total_neutralized],
+        "trend_labels": sorted_periods,
+        "trend_values": [trend_counts[p] for p in sorted_periods],
+        "data_source": "live",
+        "mode_note": (
+            f"MySQL unavailable ({mysql_error_name}); displaying live stored summary rows "
+            "from PostgreSQL fraud_analyze table."
+        ),
+    }
+
+
+def _build_pg_fallback_analysis(rows: list[dict[str, Any]], mysql_error_name: str) -> dict[str, Any]:
+    category_counts: dict[str, int] = {}
+    for r in rows:
+        label = f"Fraud Type #{r.get('fraudtypeid')}"
+        category_counts[label] = category_counts.get(label, 0) + int(r.get("total_report") or 0)
+    total_analysed = sum(category_counts.values())
+    top_category = max(category_counts, key=category_counts.get) if total_analysed > 0 else "N/A"
+    analysis = []
+    for cat, cnt in sorted(category_counts.items(), key=lambda item: item[1], reverse=True):
+        pct = round(cnt / total_analysed * 100, 2) if total_analysed > 0 else 0
+        if cnt == 0:
+            status, cls = "No Reports", "low"
+        elif pct >= 50:
+            status, cls = "High Frequency", "high"
+        elif pct >= 20:
+            status, cls = "Moderate Frequency", "medium"
+        else:
+            status, cls = "Low Frequency", "low"
+        analysis.append({
+            "category": cat,
+            "total": cnt,
+            "percentage": pct,
+            "status": status,
+            "status_class": cls,
+        })
+    return {
+        "total_categories": len(analysis),
+        "top_category": top_category,
+        "total_analysed": total_analysed,
+        "category_analysis": analysis,
+        "analysis_labels": [row["category"] for row in analysis],
+        "analysis_values": [row["total"] for row in analysis],
+        "data_source": "live",
+        "mode_note": (
+            f"MySQL unavailable ({mysql_error_name}); displaying live stored rows "
+            "from PostgreSQL fraud_analyze table."
+        ),
+    }
+
+
 def get_analytics_payload() -> dict[str, Any]:
     mode = get_data_mode()
     if mode in ("live", "auto"):
@@ -372,8 +499,12 @@ def get_analytics_payload() -> dict[str, Any]:
             reports = _live_get_fraud_reports()
             return _build_live_analytics(reports)
         except Exception as err:
-            if mode == "live":
-                raise
+            try:
+                pg_rows = list_analytics()
+                return _build_pg_fallback_analytics(pg_rows, type(err).__name__)
+            except Exception:
+                if mode == "live":
+                    raise _map_pg_error(err)
             payload = _build_demo_analytics()
             payload["mode_note"] = (
                 f"DEMO MODE: MySQL unavailable ({type(err).__name__}); "
@@ -390,8 +521,12 @@ def get_fraud_analysis_payload() -> dict[str, Any]:
             stats = _live_get_category_statistics()
             return _build_live_fraud_analysis(stats)
         except Exception as err:
-            if mode == "live":
-                raise
+            try:
+                pg_rows = list_analytics()
+                return _build_pg_fallback_analysis(pg_rows, type(err).__name__)
+            except Exception:
+                if mode == "live":
+                    raise _map_pg_error(err)
             payload = _build_demo_fraud_analysis()
             payload["mode_note"] = (
                 f"DEMO MODE: MySQL unavailable ({type(err).__name__}); "
@@ -515,46 +650,63 @@ def mark_alert_read(alert_id: int) -> dict[str, Any]:
 # ==========================================================
 
 def _pg_one(sql: str, params: tuple = ()):
-    conn = get_postgresql_connection()
+    conn = None
+    cursor = None
     try:
+        conn = get_postgresql_connection()
         cursor = conn.cursor()
         cursor.execute(sql, params)
         row = cursor.fetchone()
+        result = _rows_as_dicts(cursor, [row])[0] if row is not None else None
         conn.commit()
-        return row
-    except Exception:
-        conn.rollback()
-        raise
+        return result
+    except Exception as err:
+        if conn:
+            conn.rollback()
+        raise _map_pg_error(err)
     finally:
-        cursor.close()
-        conn.close()
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 
 def _pg_all(sql: str, params: tuple = ()):
-    conn = get_postgresql_connection()
+    conn = None
+    cursor = None
     try:
+        conn = get_postgresql_connection()
         cursor = conn.cursor()
         cursor.execute(sql, params)
-        return cursor.fetchall()
+        return _rows_as_dicts(cursor, list(cursor.fetchall()))
+    except Exception as err:
+        raise _map_pg_error(err)
     finally:
-        cursor.close()
-        conn.close()
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 
 def _pg_delete(sql: str, params: tuple = ()) -> bool:
-    conn = get_postgresql_connection()
+    conn = None
+    cursor = None
     try:
+        conn = get_postgresql_connection()
         cursor = conn.cursor()
         cursor.execute(sql, params)
         deleted = cursor.rowcount > 0
         conn.commit()
         return deleted
-    except Exception:
-        conn.rollback()
-        raise
+    except Exception as err:
+        if conn:
+            conn.rollback()
+        raise _map_pg_error(err, deleting=True)
     finally:
-        cursor.close()
-        conn.close()
+        if cursor:
+            cursor.close()
+        if conn:
+            conn.close()
 
 
 def _update_returning(table: str, id_column: str, record_id: int, fields: dict, allowed: set):

@@ -80,6 +80,10 @@ class FraudReportCreateRequest(BaseModel):
     # Note: server overrides user_id and report_status for public USER accounts
     user_id: Optional[int] = Field(default=None, ge=1)
     report_status: str = Field(default="Pending", max_length=30)
+    # Extra nullable columns present on live MySQL fraud_report schema
+    request_type: Optional[str] = Field(default=None, max_length=50)
+    suspicious_type: Optional[str] = Field(default=None, max_length=50)
+    suspicious_value: Optional[str] = Field(default=None, max_length=255)
 
     @field_validator("report_title")
     @classmethod
@@ -118,6 +122,9 @@ class FraudReportUpdateRequest(BaseModel):
     incident_date: Optional[date] = None
     loss_amount: Optional[Decimal] = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     report_status: Optional[str] = Field(default=None, max_length=30)
+    request_type: Optional[str] = Field(default=None, max_length=50)
+    suspicious_type: Optional[str] = Field(default=None, max_length=50)
+    suspicious_value: Optional[str] = Field(default=None, max_length=255)
 
     @field_validator("report_title")
     @classmethod

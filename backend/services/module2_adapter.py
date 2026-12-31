@@ -134,6 +134,9 @@ def _serialize_report(row: dict[str, Any], type_map: dict[int, str] | None = Non
     else:
         loss_val = float(loss or 0)
 
+    submitted_at = row.get("submitted_at")
+    submitted_str = submitted_at.isoformat() if hasattr(submitted_at, "isoformat") else (str(submitted_at) if submitted_at else None)
+
     tid = int(row["fraud_type_id"])
     return {
         "report_id": int(row["report_id"]),
@@ -146,6 +149,10 @@ def _serialize_report(row: dict[str, Any], type_map: dict[int, str] | None = Non
         "incident_date": inc_date_str,
         "loss_amount": round(loss_val, 2),
         "report_status": str(row.get("report_status") or "Pending"),
+        "request_type": row.get("request_type"),
+        "submitted_at": submitted_str,
+        "suspicious_type": row.get("suspicious_type"),
+        "suspicious_value": row.get("suspicious_value"),
     }
 
 
@@ -179,7 +186,7 @@ def _live_get_all_types() -> list[dict[str, Any]]:
     conn = get_mysql_connection()
     try:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT * FROM FRAUD_TYPE ORDER BY fraud_type_id")
+            cursor.execute("SELECT * FROM fraud_type ORDER BY fraud_type_id")
             return list(cursor.fetchall())
     finally:
         conn.close()
@@ -190,7 +197,7 @@ def _live_get_type(fraud_type_id: int) -> dict[str, Any] | None:
     try:
         with conn.cursor() as cursor:
             cursor.execute(
-                "SELECT * FROM FRAUD_TYPE WHERE fraud_type_id = %s",
+                "SELECT * FROM fraud_type WHERE fraud_type_id = %s",
                 (fraud_type_id,),
             )
             return cursor.fetchone()
@@ -203,7 +210,7 @@ def _live_create_type(data: dict[str, Any]) -> int:
     try:
         with conn.cursor() as cursor:
             cursor.execute(
-                "INSERT INTO FRAUD_TYPE (type_name, description) VALUES (%s, %s)",
+                "INSERT INTO fraud_type (type_name, description) VALUES (%s, %s)",
                 (data["type_name"], data.get("description")),
             )
             tid = cursor.lastrowid
@@ -222,7 +229,7 @@ def _live_update_type(fraud_type_id: int, data: dict[str, Any]) -> int:
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                UPDATE FRAUD_TYPE
+                UPDATE fraud_type
                 SET type_name = %s,
                     description = %s
                 WHERE fraud_type_id = %s
@@ -244,7 +251,7 @@ def _live_delete_type(fraud_type_id: int) -> int:
     try:
         with conn.cursor() as cursor:
             cursor.execute(
-                "DELETE FROM FRAUD_TYPE WHERE fraud_type_id = %s",
+                "DELETE FROM fraud_type WHERE fraud_type_id = %s",
                 (fraud_type_id,),
             )
             affected = cursor.rowcount
@@ -261,7 +268,7 @@ def _live_get_all_reports() -> list[dict[str, Any]]:
     conn = get_mysql_connection()
     try:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT * FROM FRAUD_REPORT ORDER BY report_id DESC")
+            cursor.execute("SELECT * FROM fraud_report ORDER BY report_id DESC")
             return list(cursor.fetchall())
     finally:
         conn.close()
@@ -272,7 +279,7 @@ def _live_get_report(report_id: int) -> dict[str, Any] | None:
     try:
         with conn.cursor() as cursor:
             cursor.execute(
-                "SELECT * FROM FRAUD_REPORT WHERE report_id = %s",
+                "SELECT * FROM fraud_report WHERE report_id = %s",
                 (report_id,),
             )
             return cursor.fetchone()
@@ -286,7 +293,7 @@ def _live_create_report(data: dict[str, Any]) -> int:
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                INSERT INTO FRAUD_REPORT (
+                INSERT INTO fraud_report (
                     user_id,
                     fraud_type_id,
                     staff_id,
@@ -294,9 +301,12 @@ def _live_create_report(data: dict[str, Any]) -> int:
                     incident_description,
                     incident_date,
                     loss_amount,
-                    report_status
+                    report_status,
+                    request_type,
+                    suspicious_type,
+                    suspicious_value
                 )
-                VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 """,
                 (
                     data["user_id"],
@@ -307,6 +317,9 @@ def _live_create_report(data: dict[str, Any]) -> int:
                     data.get("incident_date"),
                     data.get("loss_amount", Decimal("0.00")),
                     data.get("report_status", "Pending"),
+                    data.get("request_type"),
+                    data.get("suspicious_type"),
+                    data.get("suspicious_value"),
                 ),
             )
             rid = cursor.lastrowid
@@ -325,7 +338,7 @@ def _live_update_report(report_id: int, data: dict[str, Any]) -> int:
         with conn.cursor() as cursor:
             cursor.execute(
                 """
-                UPDATE FRAUD_REPORT
+                UPDATE fraud_report
                 SET
                     user_id = %s,
                     fraud_type_id = %s,
@@ -334,7 +347,10 @@ def _live_update_report(report_id: int, data: dict[str, Any]) -> int:
                     incident_description = %s,
                     incident_date = %s,
                     loss_amount = %s,
-                    report_status = %s
+                    report_status = %s,
+                    request_type = %s,
+                    suspicious_type = %s,
+                    suspicious_value = %s
                 WHERE report_id = %s
                 """,
                 (
@@ -346,6 +362,9 @@ def _live_update_report(report_id: int, data: dict[str, Any]) -> int:
                     data.get("incident_date"),
                     data.get("loss_amount", Decimal("0.00")),
                     data.get("report_status", "Pending"),
+                    data.get("request_type"),
+                    data.get("suspicious_type"),
+                    data.get("suspicious_value"),
                     report_id,
                 ),
             )
@@ -364,7 +383,7 @@ def _live_delete_report(report_id: int) -> int:
     try:
         with conn.cursor() as cursor:
             cursor.execute(
-                "DELETE FROM FRAUD_REPORT WHERE report_id = %s",
+                "DELETE FROM fraud_report WHERE report_id = %s",
                 (report_id,),
             )
             affected = cursor.rowcount
@@ -720,6 +739,9 @@ def update_fraud_report_record(report_id: int, data: dict[str, Any]) -> dict[str
                 "incident_date": data["incident_date"] if "incident_date" in data else existing.get("incident_date"),
                 "loss_amount": data.get("loss_amount", existing.get("loss_amount", Decimal("0.00"))),
                 "report_status": data.get("report_status", existing.get("report_status", "Pending")),
+                "request_type": data["request_type"] if "request_type" in data else existing.get("request_type"),
+                "suspicious_type": data["suspicious_type"] if "suspicious_type" in data else existing.get("suspicious_type"),
+                "suspicious_value": data["suspicious_value"] if "suspicious_value" in data else existing.get("suspicious_value"),
             }
             _live_update_report(report_id, merged)
             return {"message": "Fraud report updated successfully.", "data_source": "live"}

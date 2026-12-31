@@ -1,18 +1,18 @@
 from pathlib import Path
 from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.templating import Jinja2Templates
+
 from backend.schemas.module3 import (
+    FraudCaseCreate,
     FraudCaseUpdate,
     InvestigationProgressCreate,
     InvestigationProgressUpdate,
     InvestigatorCreate,
     InvestigatorUpdate,
 )
-
-from typing import Any
-
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
-from fastapi.templating import Jinja2Templates
 
 from backend.auth.dependencies import (
     ROLE_ADMIN,
@@ -28,7 +28,9 @@ from backend.services.module3_adapter import (
     create_case_payload,
     get_case_detail_payload,
     get_cases_payload,
+    get_investigator_by_id_payload,
     get_investigators_payload,
+    get_progress_by_id_payload,
     get_progress_payload,
     update_case_status_payload,
     update_case_payload,
@@ -209,16 +211,20 @@ def api_module3_case_detail(
 
 @router.post("/module3/api/cases", status_code=201)
 def api_module3_create_case(
-    data: dict[str, Any],
+    data: FraudCaseCreate,
     user: dict = Depends(require_api_roles(ROLE_ADMIN, ROLE_INVESTIGATOR)),
 ):
-    if not str(data.get("caseTitle", "")).strip():
-        raise HTTPException(status_code=400, detail="Case title is required.")
-    if not str(data.get("ReportID", "")).strip():
-        raise HTTPException(status_code=400, detail="Report ID is required.")
-    payload = {**data, "StaffID": user["user_id"]}
+    if data.caseStatus not in ALLOWED_CASE_STATUSES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid case status. Allowed values: {', '.join(ALLOWED_CASE_STATUSES)}.",
+        )
+    payload = data.model_dump()
+    payload["StaffID"] = user["user_id"]
     try:
         return create_case_payload(payload)
+    except HTTPException:
+        raise
     except Exception as err:
         raise HTTPException(status_code=400, detail=str(err))
 
@@ -243,17 +249,30 @@ def api_module3_update_case_status(
 def api_module3_investigators(user: dict = Depends(require_api_roles(ROLE_ADMIN, ROLE_INVESTIGATOR))):
     return get_investigators_payload()
 
+
+@router.get("/module3/api/investigators/{investigator_id}")
+def api_module3_investigator_detail(
+    investigator_id: int,
+    user: dict = Depends(require_api_roles(ROLE_ADMIN, ROLE_INVESTIGATOR)),
+):
+    row = get_investigator_by_id_payload(investigator_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Investigator not found.")
+    return row
+
 # ==========================================================
 # INVESTIGATOR CRUD
 # ==========================================================
 
-@router.post("/module3/api/investigators")
+@router.post("/module3/api/investigators", status_code=201)
 def api_module3_create_investigator(
     data: InvestigatorCreate,
     user: dict = Depends(require_api_roles(ROLE_ADMIN)),
 ):
     try:
         return create_investigator_payload(data.model_dump())
+    except HTTPException:
+        raise
     except Exception as err:
         raise HTTPException(status_code=400, detail=str(err))
 
@@ -269,6 +288,8 @@ def api_module3_update_investigator(
             investigator_id,
             data.model_dump(),
         )
+    except HTTPException:
+        raise
     except Exception as err:
         raise HTTPException(status_code=400, detail=str(err))
 
@@ -285,6 +306,8 @@ def api_module3_delete_investigator(
 ):
     try:
         result = delete_investigator_payload(investigator_id)
+    except HTTPException:
+        raise
     except Exception as err:
         raise HTTPException(status_code=400, detail=str(err))
 
@@ -298,17 +321,30 @@ def api_module3_delete_investigator(
 def api_module3_progress(user: dict = Depends(require_api_roles(ROLE_ADMIN, ROLE_INVESTIGATOR))):
     return get_progress_payload()
 
+
+@router.get("/module3/api/investigation-progress/{progress_id}")
+def api_module3_progress_detail(
+    progress_id: int,
+    user: dict = Depends(require_api_roles(ROLE_ADMIN, ROLE_INVESTIGATOR)),
+):
+    row = get_progress_by_id_payload(progress_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Investigation progress not found.")
+    return row
+
 # ==========================================================
 # INVESTIGATION PROGRESS CRUD
 # ==========================================================
 
-@router.post("/module3/api/investigation-progress")
+@router.post("/module3/api/investigation-progress", status_code=201)
 def api_module3_create_progress(
     data: InvestigationProgressCreate,
     user: dict = Depends(require_api_roles(ROLE_ADMIN, ROLE_INVESTIGATOR)),
 ):
     try:
         return create_progress_payload(data.model_dump())
+    except HTTPException:
+        raise
     except Exception as err:
         raise HTTPException(status_code=400, detail=str(err))
 
@@ -321,6 +357,8 @@ def api_module3_update_progress(
 ):
     try:
         result = update_progress_payload(progress_id, data.model_dump())
+    except HTTPException:
+        raise
     except Exception as err:
         raise HTTPException(status_code=400, detail=str(err))
 
@@ -337,6 +375,8 @@ def api_module3_delete_progress(
 ):
     try:
         result = delete_progress_payload(progress_id)
+    except HTTPException:
+        raise
     except Exception as err:
         raise HTTPException(status_code=400, detail=str(err))
 

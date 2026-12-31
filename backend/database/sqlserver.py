@@ -1,8 +1,10 @@
 import os
+from pathlib import Path
 import pyodbc
 from dotenv import load_dotenv
 
-load_dotenv()
+BASE_DIR = Path(__file__).resolve().parents[2]
+load_dotenv(BASE_DIR / ".env")
 
 
 def get_connection():
@@ -15,4 +17,7 @@ def get_connection():
         "TrustServerCertificate=yes;"
     )
 
-    return pyodbc.connect(connection_string)
+    return pyodbc.connect(
+        connection_string,
+        timeout=int(os.getenv("SQLSERVER_CONNECT_TIMEOUT", 5))
+    )
