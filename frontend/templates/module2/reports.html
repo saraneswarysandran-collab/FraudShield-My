@@ -1,9 +1,16 @@
 {% extends "base_app.html" %}
 {% block breadcrumb %}Module 2 / Fraud Reports{% endblock %}
-{% block page_title %}{% if can_manage %}Fraud Incident Reports (Module 2){% else %}My Fraud Reports (Module 2){% endif %}{% endblock %}
-{% block page_subtitle %}{% if can_manage %}Review, search, filter, and manage submitted fraud incident reports &middot; Adlina (MySQL){% else %}Submit a new online scam report and track your submitted reports &middot; Adlina (MySQL){% endif %}{% endblock %}
+{% block page_title %}{% if can_manage %}Fraud Incident Reports{% else %}My Fraud Reports{% endif %}{% endblock %}
+{% block page_subtitle %}{% if can_manage %}Review, search, filter, sort, and manage fraud incident reports in MySQL.{% else %}Report an online scam in simple steps and track the status of your own reports.{% endif %}{% endblock %}
 
 {% block content %}
+{% if not can_manage %}
+<div class="info-banner blue">
+    <i data-lucide="shield-check"></i>
+    <span><strong>Privacy Note:</strong> You only see fraud reports submitted under your own account. Never share banking passwords, PINs, or OTP codes.</span>
+</div>
+{% endif %}
+
 {% if data_source == "demo" %}
 <div class="demo-mode-banner">
     <div class="banner-left">
@@ -15,13 +22,21 @@
     </div>
     <span class="demo-badge">Demo Data</span>
 </div>
+{% elif data_source == "unavailable" %}
+<div class="info-banner red" role="alert">
+    <i data-lucide="alert-triangle"></i>
+    <div>
+        <strong>MySQL Database Unavailable.</strong>
+        {{ mode_note or "Unable to reach the live MySQL database right now. Fraud report data cannot be loaded; demo mode is not enabled." }}
+    </div>
+</div>
 {% else %}
 <div style="margin-bottom:16px;display:flex;justify-content:flex-end;">
-    <span class="live-badge">Live MySQL</span>
+    <span class="live-badge">MySQL &middot; Live</span>
 </div>
 {% endif %}
 
-<section class="stats-grid">
+<section class="stats-grid" aria-label="Fraud report summary">
     <div class="stat-card">
         <div class="stat-top"><span>Total Reports</span><div class="stat-icon blue"><i data-lucide="file-warning"></i></div></div>
         <h2 id="m2Total">&mdash;</h2>
@@ -30,33 +45,37 @@
     <div class="stat-card">
         <div class="stat-top"><span>Pending Review</span><div class="stat-icon amber"><i data-lucide="clock"></i></div></div>
         <h2 id="m2Pending">&mdash;</h2>
-        <p class="stat-note">Awaiting verification</p>
+        <p class="stat-note">Waiting for investigator review</p>
     </div>
     <div class="stat-card">
-        <div class="stat-top"><span>Verified Reports</span><div class="stat-icon" style="background:#DCFCE7;color:#16A34A;"><i data-lucide="check-circle"></i></div></div>
+        <div class="stat-top"><span>Verified Reports</span><div class="stat-icon" style="background:#DCFCE7;color:#15803D;"><i data-lucide="check-circle-2"></i></div></div>
         <h2 id="m2Verified">&mdash;</h2>
-        <p class="stat-note">Confirmed incidents</p>
+        <p class="stat-note">Confirmed scam incidents</p>
     </div>
     <div class="stat-card">
         <div class="stat-top"><span>Reported Loss (RM)</span><div class="stat-icon red"><i data-lucide="banknote"></i></div></div>
         <h2 id="m2Loss" style="font-size:22px;">&mdash;</h2>
-        <p class="stat-note">Total declared loss</p>
+        <p class="stat-note">Total declared financial loss</p>
     </div>
 </section>
 
 <section class="panel">
     <div class="toolbar">
         <div class="toolbar-filters">
-            <input type="search" id="m2Search" placeholder="Search report ID, title, category...">
+            <label for="m2Search" class="sr-only">Search fraud reports</label>
+            <input type="search" id="m2Search" placeholder="Search report ID, title, or scam category...">
+            <label for="m2TypeFilter" class="sr-only">Filter by category</label>
             <select id="m2TypeFilter" aria-label="Filter by category">
                 <option value="">All Categories</option>
             </select>
+            <label for="m2StatusFilter" class="sr-only">Filter by status</label>
             <select id="m2StatusFilter" aria-label="Filter by status">
                 <option value="">All Statuses</option>
                 {% for st in report_statuses %}
                     <option value="{{ st }}">{{ st }}</option>
                 {% endfor %}
             </select>
+            <button type="button" class="btn btn-secondary btn-sm" id="m2ResetBtn">Clear</button>
             <span class="record-count" id="m2Count">0 reports</span>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -74,37 +93,39 @@
     <div class="table-wrapper" id="m2TableBox">
         <div class="loading-state"><div class="spinner"></div>Loading fraud reports...</div>
     </div>
+    <div class="table-footer" id="m2Pagination" hidden></div>
 </section>
 
 <!-- SUBMIT / EDIT MODAL -->
 <div class="modal-backdrop" id="m2ReportModal">
     <div class="modal-dialog">
         <div class="modal-header">
-            <h3 id="m2ModalTitle">Submit Fraud Report</h3>
-            <button type="button" class="modal-close" data-close-modal="m2ReportModal">&times;</button>
+            <h3 id="m2ModalTitle">Submit a Fraud Report</h3>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="m2ReportModal">&times;</button>
         </div>
-        <form id="m2ReportForm" class="app-form">
+        <form id="m2ReportForm" class="app-form" novalidate>
             <div class="modal-body">
                 <input type="hidden" id="editM2ReportId">
                 <div class="field">
-                    <label for="m2Title">Report Title <span class="req">*</span></label>
-                    <input type="text" id="m2Title" required minlength="3" maxlength="255" placeholder="e.g. Fake DuitNow Online Seller Scam">
+                    <label for="m2Title">Short Title of What Happened <span class="req">*</span></label>
+                    <input type="text" id="m2Title" required minlength="3" maxlength="255" placeholder="e.g. Fake online seller did not deliver parcel">
+                    <span class="help-text">Use a simple summary so investigators can understand your report quickly.</span>
                 </div>
                 <div class="form-row">
                     <div class="field">
-                        <label for="m2TypeId">Fraud Category <span class="req">*</span></label>
+                        <label for="m2TypeId">Type of Scam <span class="req">*</span></label>
                         <select id="m2TypeId" required>
                             <option value="">Select Category...</option>
                         </select>
                     </div>
                     <div class="field">
-                        <label for="m2Date">Incident Date</label>
+                        <label for="m2Date">Date Scam Happened (optional)</label>
                         <input type="date" id="m2Date">
                     </div>
                 </div>
                 <div class="form-row">
                     <div class="field">
-                        <label for="m2LossAmount">Estimated Loss Amount (RM)</label>
+                        <label for="m2LossAmount">Money Lost in RM (enter 0 if none)</label>
                         <input type="number" id="m2LossAmount" min="0" step="0.01" value="0.00" placeholder="0.00">
                     </div>
                     {% if can_manage %}
@@ -119,9 +140,9 @@
                     {% endif %}
                 </div>
                 <div class="field">
-                    <label for="m2Desc">Incident Description</label>
-                    <textarea id="m2Desc" maxlength="2000" placeholder="Describe how the scam occurred (phone numbers, bank accounts, URLs, or timeline)..."></textarea>
-                    <span class="help-text">Never include real banking passwords or OTPs.</span>
+                    <label for="m2Desc">Describe What Happened (optional)</label>
+                    <textarea id="m2Desc" maxlength="2000" placeholder="Include phone numbers, bank account numbers, websites, or payment details if you have them..."></textarea>
+                    <span class="help-text">Safety reminder: never enter your real bank password, PIN, or OTP.</span>
                 </div>
             </div>
             <div class="modal-footer">
@@ -137,16 +158,16 @@
     <div class="modal-dialog">
         <div class="modal-header">
             <h3>Fraud Report Details</h3>
-            <button type="button" class="modal-close" data-close-modal="m2DetailModal">&times;</button>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="m2DetailModal">&times;</button>
         </div>
         <div class="modal-body" id="m2DetailBody"></div>
         <div class="modal-footer">
             {% if can_manage %}
-            <a href="/manage/evidence" class="btn btn-secondary" id="m2EvidenceLink">
-                <i data-lucide="paperclip"></i> Manage Evidence (Module 4)
+            <a href="/manage/evidence" class="btn btn-secondary">
+                <i data-lucide="paperclip"></i> Evidence (Module 4)
             </a>
-            <a href="/module5/analytics" class="btn btn-secondary">
-                <i data-lucide="chart-column"></i> Analytics (Module 5)
+            <a href="/module3/cases/new" class="btn btn-secondary">
+                <i data-lucide="folder-plus"></i> Open Case (Module 3)
             </a>
             {% endif %}
             <button type="button" class="btn btn-primary" data-close-modal="m2DetailModal">Close</button>
@@ -156,11 +177,16 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/validation.js"></script>
 <script>
 const M2_CAN_MANAGE = {{ "true" if can_manage else "false" }};
 const M2_IS_ADMIN = {{ "true" if is_admin else "false" }};
+const M2_PAGE_SIZE = 10;
 let cachedReports = [];
 let cachedCategories = [];
+let m2Page = 1;
+let m2SortKey = "report_id";
+let m2SortDir = "desc";
 
 function reportStatusPill(status) {
     const s = String(status || "Pending").toLowerCase();
@@ -168,7 +194,96 @@ function reportStatusPill(status) {
     if (s === "verified" || s === "resolved") cls = "pill-green";
     else if (s === "pending" || s === "in review") cls = "pill-amber";
     else if (s === "rejected") cls = "pill-red";
-    return `<span class="pill ${cls}">${FS.escapeHtml(status)}</span>`;
+    return `<span class="pill ${cls}">${FS.escapeHtml(status || "Pending")}</span>`;
+}
+
+function m2SortInd(key) {
+    if (m2SortKey !== key) return '<span class="sort-indicator" aria-hidden="true">&#8597;</span>';
+    return `<span class="sort-indicator" aria-hidden="true">${m2SortDir === "asc" ? "&#8593;" : "&#8595;"}</span>`;
+}
+
+function renderM2ReportsTable() {
+    const box = document.getElementById("m2TableBox");
+    const pager = document.getElementById("m2Pagination");
+    document.getElementById("m2Count").textContent = `${cachedReports.length} report${cachedReports.length === 1 ? "" : "s"}`;
+
+    if (!cachedReports.length) {
+        box.innerHTML = FS.renderEmptyState({
+            title: "No fraud reports found",
+            message: "Click Submit Fraud Report above to record a scam incident, or clear your search filters.",
+        });
+        pager.hidden = true;
+        pager.innerHTML = "";
+        FS.refreshIcons();
+        return;
+    }
+
+    const sorted = FS.sortRows(cachedReports, m2SortKey, m2SortDir);
+    const paged = FS.paginate(sorted, m2Page, M2_PAGE_SIZE);
+    m2Page = paged.page;
+
+    const th = (key, label) => {
+        const cls = m2SortKey === key ? `sortable sorted-${m2SortDir}` : "sortable";
+        return `<th class="${cls}" data-sort="${key}" tabindex="0" role="button" aria-label="Sort by ${label}">${label} ${m2SortInd(key)}</th>`;
+    };
+
+    box.innerHTML = `
+        <table class="data-table">
+            <thead>
+                <tr>
+                    ${th("report_id", "Report ID")}
+                    ${th("report_title", "Title")}
+                    ${th("type_name", "Scam Type")}
+                    ${th("incident_date", "Incident Date")}
+                    ${th("loss_amount", "Loss (RM)")}
+                    ${th("report_status", "Status")}
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${paged.items.map(r => `
+                    <tr>
+                        <td class="id-cell">#FR-${r.report_id}</td>
+                        <td class="wrap-cell"><strong>${FS.escapeHtml(r.report_title)}</strong></td>
+                        <td>${FS.escapeHtml(r.type_name || `Type #${r.fraud_type_id}`)}</td>
+                        <td>${FS.formatDate(r.incident_date)}</td>
+                        <td>RM ${Number(r.loss_amount || 0).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                        <td>${reportStatusPill(r.report_status)}</td>
+                        <td>
+                            <div class="action-group">
+                                <button type="button" class="btn-icon" title="View report details" aria-label="View report ${r.report_id}" onclick="viewM2Report(${r.report_id})"><i data-lucide="eye"></i></button>
+                                ${M2_CAN_MANAGE ? `
+                                    <button type="button" class="btn-icon" title="Edit / Review report" aria-label="Edit report ${r.report_id}" onclick="openEditM2Report(${r.report_id})"><i data-lucide="pencil"></i></button>
+                                    ${M2_IS_ADMIN ? `<button type="button" class="btn-icon danger" title="Delete report" aria-label="Delete report ${r.report_id}" onclick="deleteM2Report(${r.report_id})"><i data-lucide="trash-2"></i></button>` : ""}
+                                ` : ""}
+                            </div>
+                        </td>
+                    </tr>`).join("")}
+            </tbody>
+        </table>`;
+
+    box.querySelectorAll("th.sortable").forEach((header) => {
+        const handler = () => {
+            const key = header.getAttribute("data-sort");
+            if (m2SortKey === key) m2SortDir = m2SortDir === "asc" ? "desc" : "asc";
+            else { m2SortKey = key; m2SortDir = "asc"; }
+            m2Page = 1;
+            renderM2ReportsTable();
+        };
+        header.addEventListener("click", handler);
+        header.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handler(); }
+        });
+    });
+
+    pager.hidden = false;
+    FS.renderPagination(pager, {
+        page: paged.page,
+        pageSize: M2_PAGE_SIZE,
+        total: paged.total,
+        onPageChange: (next) => { m2Page = next; renderM2ReportsTable(); },
+    });
+    FS.refreshIcons();
 }
 
 async function loadM2Categories() {
@@ -199,55 +314,17 @@ async function loadM2Reports() {
     try {
         const res = await FS.apiFetch(`/module2/api/reports?${params.toString()}`);
         cachedReports = res.fraud_reports || [];
-        document.getElementById("m2Total").textContent = res.total_records;
-        document.getElementById("m2Pending").textContent = res.pending_count;
-        document.getElementById("m2Verified").textContent = res.verified_count;
+        document.getElementById("m2Total").textContent = res.total_records ?? cachedReports.length;
+        document.getElementById("m2Pending").textContent = res.pending_count ?? 0;
+        document.getElementById("m2Verified").textContent = res.verified_count ?? 0;
         document.getElementById("m2Loss").textContent = `RM ${Number(res.total_loss_amount || 0).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-        document.getElementById("m2Count").textContent = `${cachedReports.length} report(s)`;
-
-        if (!cachedReports.length) {
-            box.innerHTML = '<div class="empty-state">No fraud reports match your filter. Click <strong>Submit Fraud Report</strong> to create one.</div>';
-            return;
-        }
-
-        box.innerHTML = `
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>Report ID</th>
-                        <th>Title</th>
-                        <th>Category</th>
-                        <th>Incident Date</th>
-                        <th>Loss (RM)</th>
-                        <th>Status</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${cachedReports.map(r => `
-                        <tr>
-                            <td class="id-cell">#FR-${r.report_id}</td>
-                            <td class="wrap-cell"><strong>${FS.escapeHtml(r.report_title)}</strong></td>
-                            <td>${FS.escapeHtml(r.type_name)}</td>
-                            <td>${FS.formatDate(r.incident_date)}</td>
-                            <td>RM ${Number(r.loss_amount || 0).toFixed(2)}</td>
-                            <td>${reportStatusPill(r.report_status)}</td>
-                            <td>
-                                <div class="action-group">
-                                    <button type="button" class="btn-icon" title="View details" onclick="viewM2Report(${r.report_id})"><i data-lucide="eye"></i></button>
-                                    ${M2_CAN_MANAGE ? `
-                                        <button type="button" class="btn-icon" title="Edit / Review" onclick="openEditM2Report(${r.report_id})"><i data-lucide="pencil"></i></button>
-                                        ${M2_IS_ADMIN ? `<button type="button" class="btn-icon danger" title="Delete report" onclick="deleteM2Report(${r.report_id})"><i data-lucide="trash-2"></i></button>` : ""}
-                                    ` : ""}
-                                </div>
-                            </td>
-                        </tr>`).join("")}
-                </tbody>
-            </table>`;
-        FS.refreshIcons();
+        m2Page = 1;
+        renderM2ReportsTable();
     } catch (err) {
-        box.innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+        box.innerHTML = FS.renderErrorState({ title: "Unable to load fraud reports", message: err.message });
+        document.getElementById("m2Pagination").hidden = true;
         FS.toast(err.message, "error");
+        FS.refreshIcons();
     }
 }
 
@@ -259,19 +336,24 @@ function viewM2Report(id) {
             <div class="detail-item"><small>Report ID</small><strong>#FR-${r.report_id}</strong></div>
             <div class="detail-item"><small>Status</small>${reportStatusPill(r.report_status)}</div>
             <div class="detail-item full"><small>Report Title</small><strong>${FS.escapeHtml(r.report_title)}</strong></div>
-            <div class="detail-item"><small>Category</small><strong>${FS.escapeHtml(r.type_name)}</strong></div>
+            <div class="detail-item"><small>Scam Category</small><strong>${FS.escapeHtml(r.type_name || `Type #${r.fraud_type_id}`)}</strong></div>
             <div class="detail-item"><small>Incident Date</small><strong>${FS.formatDate(r.incident_date)}</strong></div>
-            <div class="detail-item"><small>Declared Loss</small><strong>RM ${Number(r.loss_amount || 0).toFixed(2)}</strong></div>
-            <div class="detail-item"><small>Reporter User ID</small><strong>#${r.user_id}</strong></div>
+            <div class="detail-item"><small>Declared Loss</small><strong>RM ${Number(r.loss_amount || 0).toLocaleString("en-MY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></div>
+            <div class="detail-item"><small>Reporter User ID</small><strong>#${FS.escapeHtml(r.user_id)}</strong></div>
             <div class="detail-item full"><small>Incident Description</small><span>${FS.escapeHtml(r.incident_description || "No description provided.")}</span></div>
         </div>`;
     FS.openModal("m2DetailModal");
 }
 
+function clearM2Errors() {
+    ["m2Title", "m2TypeId", "m2LossAmount"].forEach(id => FSValidate.clearFieldError(document.getElementById(id)));
+}
+
 function openCreateM2Report() {
     document.getElementById("m2ReportForm").reset();
+    clearM2Errors();
     document.getElementById("editM2ReportId").value = "";
-    document.getElementById("m2ModalTitle").textContent = "Submit Fraud Report";
+    document.getElementById("m2ModalTitle").textContent = "Submit a Fraud Report";
     document.getElementById("m2SaveBtn").textContent = "Submit Report";
     document.getElementById("m2Date").max = new Date().toISOString().slice(0, 10);
     FS.openModal("m2ReportModal");
@@ -280,6 +362,7 @@ function openCreateM2Report() {
 function openEditM2Report(id) {
     const r = cachedReports.find(x => x.report_id === id);
     if (!r) return;
+    clearM2Errors();
     document.getElementById("editM2ReportId").value = r.report_id;
     document.getElementById("m2ModalTitle").textContent = `Review Fraud Report #FR-${r.report_id}`;
     document.getElementById("m2SaveBtn").textContent = "Save Changes";
@@ -306,7 +389,7 @@ function deleteM2Report(id) {
         onConfirm: async () => {
             try {
                 const res = await FS.apiFetch(`/module2/api/reports/${id}`, { method: "DELETE" });
-                FS.toast(res.message, res.data_source === "demo" ? "warning" : "success");
+                FS.toast(res.message || "Fraud report deleted.", res.data_source === "demo" ? "warning" : "success");
                 loadM2Reports();
             } catch (err) {
                 FS.toast(err.message, "error");
@@ -322,6 +405,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("m2AddReportBtn").addEventListener("click", openCreateM2Report);
     document.getElementById("m2TypeFilter").addEventListener("change", loadM2Reports);
     document.getElementById("m2StatusFilter").addEventListener("change", loadM2Reports);
+    document.getElementById("m2ResetBtn").addEventListener("click", () => {
+        document.getElementById("m2Search").value = "";
+        document.getElementById("m2TypeFilter").value = "";
+        document.getElementById("m2StatusFilter").value = "";
+        loadM2Reports();
+    });
     document.getElementById("m2Search").addEventListener("input", () => {
         clearTimeout(m2Timer);
         m2Timer = setTimeout(loadM2Reports, 250);
@@ -329,12 +418,32 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     document.getElementById("m2ReportForm").addEventListener("submit", async (e) => {
         e.preventDefault();
+        clearM2Errors();
+        const titleEl = document.getElementById("m2Title");
+        const typeEl = document.getElementById("m2TypeId");
+        const lossEl = document.getElementById("m2LossAmount");
+
+        if (titleEl.value.trim().length < 3) {
+            FSValidate.setFieldError(titleEl, "Please enter a short title (at least 3 characters).");
+            return;
+        }
+        const typeId = parseInt(typeEl.value, 10);
+        if (!typeId || typeId < 1) {
+            FSValidate.setFieldError(typeEl, "Please choose the type of scam.");
+            return;
+        }
+        const lossVal = parseFloat(lossEl.value || "0");
+        if (Number.isNaN(lossVal) || lossVal < 0) {
+            FSValidate.setFieldError(lossEl, "Loss amount must be 0 or greater.");
+            return;
+        }
+
         const id = document.getElementById("editM2ReportId").value;
         const payload = {
-            report_title: document.getElementById("m2Title").value.trim(),
-            fraud_type_id: parseInt(document.getElementById("m2TypeId").value, 10),
+            report_title: titleEl.value.trim(),
+            fraud_type_id: typeId,
             incident_date: document.getElementById("m2Date").value || null,
-            loss_amount: parseFloat(document.getElementById("m2LossAmount").value || "0"),
+            loss_amount: lossVal,
             incident_description: document.getElementById("m2Desc").value.trim() || null,
         };
         if (M2_CAN_MANAGE && document.getElementById("m2Status")) {
@@ -342,21 +451,21 @@ document.addEventListener("DOMContentLoaded", async () => {
         }
 
         const btn = document.getElementById("m2SaveBtn");
-        btn.disabled = true;
+        FS.setButtonLoading(btn, true, id ? "Saving..." : "Submitting...");
         try {
             if (id) {
                 const res = await FS.apiFetch(`/module2/api/reports/${id}`, { method: "PUT", body: payload });
-                FS.toast(res.message, res.data_source === "demo" ? "warning" : "success");
+                FS.toast(res.message || "Report updated.", res.data_source === "demo" ? "warning" : "success");
             } else {
                 const res = await FS.apiFetch("/module2/api/reports", { method: "POST", body: payload });
-                FS.toast(res.message, res.data_source === "demo" ? "warning" : "success");
+                FS.toast(res.message || "Report submitted.", res.data_source === "demo" ? "warning" : "success");
             }
             FS.closeModal("m2ReportModal");
             loadM2Reports();
         } catch (err) {
             FS.toast(err.message, "error");
         } finally {
-            btn.disabled = false;
+            FS.setButtonLoading(btn, false);
         }
     });
 });

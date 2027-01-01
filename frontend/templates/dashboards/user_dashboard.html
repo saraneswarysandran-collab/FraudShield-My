@@ -1,16 +1,38 @@
 {% extends "base_app.html" %}
 {% block breadcrumb %}User Dashboard{% endblock %}
 {% block page_title %}Welcome, {{ user.full_name }}{% endblock %}
-{% block page_subtitle %}Check verified suspicious entities and submit fraud verification requests.{% endblock %}
+{% block page_subtitle %}Submit fraud reports, verify suspicious entities, and track your own requests securely.{% endblock %}
 
 {% block content %}
 <section class="welcome-banner">
     <div>
         <span class="welcome-tag">PUBLIC USER PORTAL</span>
-        <h2>Stay Safe Online with FraudShieldMY</h2>
-        <p>Search verified Malaysian scam identifiers before transferring money or sharing personal details.</p>
+        <h2>Stay Protected Online with FraudShieldMY</h2>
+        <p>Check verified Malaysian scam identifiers or submit a new fraud incident report to alert investigators.</p>
+        <div style="margin-top:16px;display:flex;flex-wrap:wrap;gap:10px;">
+            <a href="/module2/reports" class="btn" style="background:#FFFFFF;color:#1D4ED8;"><i data-lucide="file-plus-2"></i> Submit New Report</a>
+            <a href="/manage/verifications" class="btn" style="background:rgba(255,255,255,0.16);color:#FFFFFF;border-color:rgba(255,255,255,0.3);"><i data-lucide="search-check"></i> Request Verification</a>
+        </div>
     </div>
-    <div class="welcome-icon"><i data-lucide="shield-check"></i></div>
+    <div class="welcome-icon" aria-hidden="true"><i data-lucide="shield-check"></i></div>
+</section>
+
+<section class="stats-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));">
+    <div class="stat-card">
+        <div class="stat-top"><span>My Fraud Reports</span><div class="stat-icon amber"><i data-lucide="file-warning"></i></div></div>
+        <h2 id="userTotalReports">&mdash;</h2>
+        <p class="stat-note" id="userReportBreakdown">Module 2 &middot; Only your records</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Pending Reports</span><div class="stat-icon blue"><i data-lucide="clock"></i></div></div>
+        <h2 id="userPendingReports">&mdash;</h2>
+        <p class="stat-note">Awaiting investigator review</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Session Verification Requests</span><div class="stat-icon violet"><i data-lucide="badge-check"></i></div></div>
+        <h2 id="userSessionReqs">&mdash;</h2>
+        <p class="stat-note">Submitted in current session</p>
+    </div>
 </section>
 
 <section class="content-grid">
@@ -18,14 +40,15 @@
         <div class="panel-header">
             <div>
                 <h3>Quick Scam Entity Check</h3>
-                <p>Lookup verified phone numbers, bank accounts, or websites</p>
+                <p>Search verified phone numbers, bank accounts, or websites</p>
             </div>
             <i data-lucide="search"></i>
         </div>
         <form id="quickSearchForm" class="app-form">
             <div class="inline-check-row">
+                <label for="quickQuery" class="sr-only">Suspicious entity value</label>
                 <input type="search" id="quickQuery" placeholder="e.g. +6012, 162012345678, or scam-site.my">
-                <button type="submit" class="btn btn-primary">Search</button>
+                <button type="submit" class="btn btn-primary" id="quickSearchBtn">Search</button>
             </div>
         </form>
         <div id="quickSearchResults" style="margin-top:16px;">
@@ -36,19 +59,33 @@
     <div class="panel">
         <div class="panel-header">
             <div>
-                <h3>Your Actions</h3>
-                <p>Self-service features available for your account</p>
+                <h3>Your Modules &amp; Actions</h3>
+                <p>Self-service tools available for your account</p>
             </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:10px;">
-            <a href="/manage/suspicious" class="btn btn-secondary" style="justify-content:flex-start;"><i data-lucide="shield-alert"></i> Browse Verified Suspicious Entities</a>
-            <a href="/manage/verifications" class="btn btn-primary" style="justify-content:flex-start;"><i data-lucide="search-check"></i> Submit Verification Request</a>
+            <a href="/module2/reports" class="btn btn-primary" style="justify-content:flex-start;"><i data-lucide="file-warning"></i> Module 2: My Fraud Reports</a>
+            <a href="/manage/suspicious" class="btn btn-secondary" style="justify-content:flex-start;"><i data-lucide="shield-alert"></i> Module 1: Verified Suspicious Entities</a>
+            <a href="/manage/verifications" class="btn btn-secondary" style="justify-content:flex-start;"><i data-lucide="search-check"></i> Module 1: Submit Verification Request</a>
             <a href="/profile" class="btn btn-secondary" style="justify-content:flex-start;"><i data-lucide="user-circle"></i> Edit My Profile &amp; Password</a>
         </div>
-        <div class="info-banner blue" style="margin-top:18px;margin-bottom:0;">
+        <div class="info-banner blue" style="margin-top:16px;margin-bottom:0;">
             <i data-lucide="info"></i>
-            <span>For privacy and security, public accounts can only view their own profile, session-submitted requests, and verified suspicious entities.</span>
+            <span>For privacy and security, public accounts can only view their own profile, their own fraud reports, session-submitted verification requests, and verified suspicious entities.</span>
         </div>
+    </div>
+</section>
+
+<section class="panel reports-panel">
+    <div class="panel-header">
+        <div>
+            <h3>My Fraud Report History</h3>
+            <p>Reports submitted under your account in Module 2</p>
+        </div>
+        <a href="/module2/reports" class="view-all">Open My Reports &rarr;</a>
+    </div>
+    <div class="table-wrapper" id="myReportsBox">
+        <div class="loading-state"><div class="spinner"></div>Loading your fraud reports...</div>
     </div>
 </section>
 
@@ -56,11 +93,11 @@
     <div class="panel-header">
         <div>
             <h3>My Submitted Verification Requests</h3>
-            <p>Requests submitted during your current session</p>
+            <p>Requests submitted during your current session (VERIFICATION_REQUEST has no USER_ID column)</p>
         </div>
         <a href="/manage/verifications" class="view-all">Submit new request &rarr;</a>
     </div>
-    <div id="myReqBox">
+    <div class="table-wrapper" id="myReqBox">
         <div class="loading-state"><div class="spinner"></div>Loading...</div>
     </div>
 </section>
@@ -71,58 +108,119 @@
 document.getElementById("quickSearchForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const q = document.getElementById("quickQuery").value.trim();
+    const btn = document.getElementById("quickSearchBtn");
     const out = document.getElementById("quickSearchResults");
+    FS.setButtonLoading(btn, true, "Searching...");
     out.innerHTML = '<div class="loading-state" style="padding:16px;"><div class="spinner"></div>Searching...</div>';
     try {
         const res = await FS.apiFetch(`/suspicious?search=${encodeURIComponent(q)}`);
         if (!res.records.length) {
-            out.innerHTML = '<div class="empty-state" style="padding:16px;">No verified suspicious entities matched your query.</div>';
+            out.innerHTML = FS.renderEmptyState({
+                title: "No matches found",
+                message: "No verified suspicious entities matched your search.",
+            });
             return;
         }
         out.innerHTML = res.records.slice(0, 5).map(r => `
-            <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;margin-bottom:8px;">
-                <div>
-                    <strong style="font-size:12.5px;color:#991B1B;">${FS.escapeHtml(r.suspicious_value)}</strong>
-                    <small style="display:block;font-size:10.5px;color:#64748B;">${FS.escapeHtml(r.suspicious_type.replace(/_/g, " "))}</small>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 13px;border:1px solid #FECACA;background:#FEF2F2;border-radius:8px;margin-bottom:8px;">
+                <div style="min-width:0;">
+                    <strong style="font-size:13.5px;color:#991B1B;word-break:break-word;">${FS.escapeHtml(r.suspicious_value)}</strong>
+                    <small style="display:block;font-size:12px;color:#64748B;">${FS.escapeHtml(String(r.suspicious_type).replace(/_/g, " "))}</small>
                 </div>
                 ${FS.statusPill(r.risk_level || "VERIFIED")}
             </div>`).join("");
     } catch (err) {
-        out.innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+        out.innerHTML = FS.renderErrorState({ message: err.message });
+    } finally {
+        FS.setButtonLoading(btn, false);
+        FS.refreshIcons();
     }
 });
 
 document.addEventListener("DOMContentLoaded", async () => {
-    try {
-        const res = await FS.apiFetch("/verification-requests/mine");
-        const box = document.getElementById("myReqBox");
-        if (!res.records.length) {
-            box.innerHTML = '<div class="empty-state" style="padding:22px;">No verification requests submitted in this session yet.</div>';
-            return;
-        }
-        box.innerHTML = `
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>Request ID</th>
-                        <th>Report ID</th>
-                        <th>Status</th>
-                        <th>Notes</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${res.records.map(r => `
+    const [m2Res, verifRes] = await Promise.allSettled([
+        FS.apiFetch("/module2/api/reports"),
+        FS.apiFetch("/verification-requests/mine"),
+    ]);
+
+    const repBox = document.getElementById("myReportsBox");
+    if (m2Res.status === "fulfilled") {
+        const rows = m2Res.value.fraud_reports || m2Res.value.records || m2Res.value.reports || [];
+        const pending = rows.filter(r => String(r.report_status || "").toLowerCase() === "pending").length;
+        document.getElementById("userTotalReports").textContent = rows.length;
+        document.getElementById("userPendingReports").textContent = pending;
+        document.getElementById("userReportBreakdown").textContent = `${rows.length - pending} processed · ${m2Res.value.data_source || "live"}`;
+        if (!rows.length) {
+            repBox.innerHTML = FS.renderEmptyState({
+                title: "No fraud reports submitted yet",
+                message: "Click Submit New Report above to document a scam incident.",
+                actionHtml: '<a href="/module2/reports" class="btn btn-primary btn-sm">Submit New Report</a>',
+            });
+        } else {
+            repBox.innerHTML = `
+                <table class="data-table">
+                    <thead>
                         <tr>
-                            <td class="id-cell">#VR-${r.request_id}</td>
-                            <td>#${FS.escapeHtml(r.report_id)}</td>
-                            <td>${FS.statusPill(r.request_status)}</td>
-                            <td class="wrap-cell">${FS.escapeHtml(r.verification_notes || "—")}</td>
-                        </tr>`).join("")}
-                </tbody>
-            </table>`;
-    } catch (err) {
-        document.getElementById("myReqBox").innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+                            <th>Report ID</th>
+                            <th>Title</th>
+                            <th>Category</th>
+                            <th>Incident Date</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${rows.slice(0, 6).map(r => `
+                            <tr>
+                                <td class="id-cell">#${FS.escapeHtml(r.report_id)}</td>
+                                <td class="wrap-cell">${FS.escapeHtml(r.report_title || "Untitled Report")}</td>
+                                <td>${FS.escapeHtml(r.type_name || "Type #" + r.fraud_type_id)}</td>
+                                <td>${FS.formatDate(r.incident_date)}</td>
+                                <td>${FS.statusPill(r.report_status || "Pending")}</td>
+                            </tr>`).join("")}
+                    </tbody>
+                </table>`;
+        }
+    } else {
+        document.getElementById("userReportBreakdown").textContent = "Unavailable";
+        repBox.innerHTML = FS.renderErrorState({ message: m2Res.reason?.message || "Unable to load your fraud reports." });
     }
+
+    const reqBox = document.getElementById("myReqBox");
+    if (verifRes.status === "fulfilled") {
+        const rows = verifRes.value.records || [];
+        document.getElementById("userSessionReqs").textContent = rows.length;
+        if (!rows.length) {
+            reqBox.innerHTML = FS.renderEmptyState({
+                title: "No verification requests in this session",
+                message: "Requests you submit will be tracked here during your current session.",
+            });
+        } else {
+            reqBox.innerHTML = `
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Request ID</th>
+                            <th>Report ID</th>
+                            <th>Status</th>
+                            <th>Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${rows.map(r => `
+                            <tr>
+                                <td class="id-cell">#VR-${r.request_id}</td>
+                                <td>#${FS.escapeHtml(r.report_id)}</td>
+                                <td>${FS.statusPill(r.request_status)}</td>
+                                <td class="wrap-cell">${FS.escapeHtml(r.verification_notes || "—")}</td>
+                            </tr>`).join("")}
+                    </tbody>
+                </table>`;
+        }
+    } else {
+        reqBox.innerHTML = FS.renderErrorState({ message: verifRes.reason?.message || "Unable to load verification requests." });
+    }
+
+    FS.refreshIcons();
 });
 </script>
 {% endblock %}

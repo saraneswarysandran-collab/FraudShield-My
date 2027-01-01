@@ -1,7 +1,7 @@
 {% extends "base_app.html" %}
 {% block breadcrumb %}Module 5 / Fraud Analytics{% endblock %}
-{% block page_title %}Fraud Analytics Dashboard (Module 5){% endblock %}
-{% block page_subtitle %}Monitor reported fraud trends and scam categories &middot; Airel (PostgreSQL + MySQL){% endblock %}
+{% block page_title %}Fraud Analytics Dashboard{% endblock %}
+{% block page_subtitle %}Easy-to-read trends, scam categories, and reporting statistics from MySQL and PostgreSQL.{% endblock %}
 
 {% block content %}
 {% if data_source == "demo" %}
@@ -15,31 +15,47 @@
     </div>
     <span class="demo-badge">Demo Data</span>
 </div>
+{% elif data_source == "unavailable" %}
+<div class="info-banner red" role="alert">
+    <i data-lucide="alert-triangle"></i>
+    <div>
+        <strong>Analytics Database Unavailable.</strong>
+        {{ mode_note or "Unable to reach MySQL or PostgreSQL right now. No fabricated statistics are displayed." }}
+    </div>
+</div>
 {% else %}
-<div style="margin-bottom:16px;display:flex;justify-content:flex-end;">
-    <span class="live-badge">Live Database</span>
+<div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+    {% if mode_note %}
+    <div class="info-banner amber" style="margin-bottom:0;flex:1;">
+        <i data-lucide="info"></i>
+        <span>{{ mode_note }}</span>
+    </div>
+    {% else %}
+    <span></span>
+    {% endif %}
+    <span class="live-badge">PostgreSQL / MySQL &middot; Live</span>
 </div>
 {% endif %}
 
-<section class="stats-grid">
+<section class="stats-grid" aria-label="Fraud analytics summary">
     <div class="stat-card">
         <div class="stat-top"><span>Total Fraud Reports</span><div class="stat-icon violet"><i data-lucide="file-warning"></i></div></div>
         <h2>{{ total_reports }}</h2>
-        <p class="stat-note">{% if data_source == "demo" %}Sample mock reports{% else %}All recorded reports{% endif %}</p>
+        <p class="stat-note">{% if data_source == "demo" %}Sample mock reports{% else %}Recorded scam incidents{% endif %}</p>
     </div>
     <div class="stat-card">
         <div class="stat-top"><span>Pending Reports</span><div class="stat-icon amber"><i data-lucide="clock"></i></div></div>
         <h2>{{ pending_reports }}</h2>
-        <p class="stat-note">Awaiting review</p>
+        <p class="stat-note">Waiting for review</p>
     </div>
     <div class="stat-card">
-        <div class="stat-top"><span>Verified Reports</span><div class="stat-icon" style="background:#DCFCE7;color:#16A34A;"><i data-lucide="check-circle"></i></div></div>
+        <div class="stat-top"><span>Verified Reports</span><div class="stat-icon" style="background:#DCFCE7;color:#15803D;"><i data-lucide="check-circle-2"></i></div></div>
         <h2>{{ verified_reports }}</h2>
-        <p class="stat-note">Successfully verified</p>
+        <p class="stat-note">Confirmed by investigators</p>
     </div>
     <div class="stat-card">
         <div class="stat-top"><span>Most Reported Scam</span><div class="stat-icon blue"><i data-lucide="trending-up"></i></div></div>
-        <h2 style="font-size:17px;line-height:1.3;">{{ most_reported_scam }}</h2>
+        <h2 style="font-size:18px;line-height:1.3;">{{ most_reported_scam }}</h2>
         <p class="stat-note">Highest volume category</p>
     </div>
 </section>
@@ -49,22 +65,34 @@
         <div class="panel-header">
             <div>
                 <h3>Fraud Reports by Category</h3>
-                <p>Number of reports per scam type</p>
+                <p>Which scam types are reported most often</p>
             </div>
             <i data-lucide="chart-column"></i>
         </div>
-        <div class="m5-chart-box"><canvas id="categoryChart"></canvas></div>
+        <div class="m5-chart-box">
+            {% if category_labels %}
+                <canvas id="categoryChart" aria-label="Fraud reports by category bar chart"></canvas>
+            {% else %}
+                <div class="empty-state">No category data available yet.</div>
+            {% endif %}
+        </div>
     </div>
 
     <div class="panel">
         <div class="panel-header">
             <div>
-                <h3>Report Status Distribution</h3>
-                <p>Pending vs verified breakdown</p>
+                <h3>Report Status Breakdown</h3>
+                <p>Share of pending vs verified reports</p>
             </div>
             <i data-lucide="chart-pie"></i>
         </div>
-        <div class="m5-chart-box"><canvas id="statusChart"></canvas></div>
+        <div class="m5-chart-box">
+            {% if status_labels %}
+                <canvas id="statusChart" aria-label="Report status distribution chart"></canvas>
+            {% else %}
+                <div class="empty-state">No status data available yet.</div>
+            {% endif %}
+        </div>
     </div>
 </section>
 
@@ -72,20 +100,26 @@
     <div class="panel-header">
         <div>
             <h3>{% if data_source == "demo" %}Reporting Timeline Trend (Sample Dates){% else %}Monthly Reporting Trends{% endif %}</h3>
-            <p>{% if data_source == "demo" %}Daily count of Airel's temporary mock reports (single-month sample){% else %}Monthly incident report counts from MySQL{% endif %}</p>
+            <p>{% if data_source == "demo" %}Daily count of Airel's temporary mock reports (single-month sample){% else %}How many reports were submitted each period{% endif %}</p>
         </div>
         <i data-lucide="trending-up"></i>
     </div>
-    <div class="m5-chart-box" style="height:220px;"><canvas id="trendChart"></canvas></div>
+    <div class="m5-chart-box" style="height:240px;">
+        {% if trend_labels %}
+            <canvas id="trendChart" aria-label="Reporting trend line chart"></canvas>
+        {% else %}
+            <div class="empty-state">No timeline data available yet.</div>
+        {% endif %}
+    </div>
 </section>
 
 <section class="panel">
     <div class="panel-header">
         <div>
             <h3>Recent Fraud Reports</h3>
-            <p>Latest entries included in the analytics overview</p>
+            <p>Latest entries included in this analytics view</p>
         </div>
-        <div style="display:flex;gap:10px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <a href="/module5/fraud-analysis" class="btn btn-secondary btn-sm">Fraud Analysis &rarr;</a>
             <a href="/module5/notifications" class="btn btn-primary btn-sm">Alert Management &rarr;</a>
         </div>
@@ -103,8 +137,8 @@
             <tbody>
                 {% for report in recent_reports %}
                 <tr>
-                    <td class="id-cell">{{ report.report_id }}</td>
-                    <td>{{ report.category }}</td>
+                    <td class="id-cell">#{{ report.report_id }}</td>
+                    <td><strong>{{ report.category }}</strong></td>
                     <td>{{ report.date_reported }}</td>
                     <td>
                         {% set st = (report.status or '') | lower %}
@@ -135,62 +169,70 @@ const trendLabels = {{ trend_labels | tojson }};
 const trendValues = {{ trend_values | tojson }};
 
 if (window.Chart) {
-    new Chart(document.getElementById("trendChart"), {
-        type: "line",
-        data: {
-            labels: trendLabels,
-            datasets: [{
-                label: "Reports",
-                data: trendValues,
-                borderColor: "#2563EB",
-                backgroundColor: "rgba(37,99,235,0.12)",
-                fill: true,
-                tension: 0.3,
-                pointRadius: 4
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
-            scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
-        }
-    });
-    new Chart(document.getElementById("categoryChart"), {
-        type: "bar",
-        data: {
-            labels: categoryLabels,
-            datasets: [{
-                label: "Number of Reports",
-                data: categoryValues,
-                backgroundColor: ["#2563EB", "#7C3AED", "#0891B2", "#F59E0B"],
-                borderRadius: 6
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
-            scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
-        }
-    });
-
-    new Chart(document.getElementById("statusChart"), {
-        type: "doughnut",
-        data: {
-            labels: statusLabels,
-            datasets: [{
-                data: statusValues,
-                backgroundColor: ["#16A34A", "#F59E0B", "#2563EB"],
-                borderWidth: 2
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { position: "bottom" } }
-        }
-    });
+    const trendCanvas = document.getElementById("trendChart");
+    if (trendCanvas && trendLabels.length) {
+        new Chart(trendCanvas, {
+            type: "line",
+            data: {
+                labels: trendLabels,
+                datasets: [{
+                    label: "Reports",
+                    data: trendValues,
+                    borderColor: "#2563EB",
+                    backgroundColor: "rgba(37,99,235,0.12)",
+                    fill: true,
+                    tension: 0.3,
+                    pointRadius: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+            }
+        });
+    }
+    const catCanvas = document.getElementById("categoryChart");
+    if (catCanvas && categoryLabels.length) {
+        new Chart(catCanvas, {
+            type: "bar",
+            data: {
+                labels: categoryLabels,
+                datasets: [{
+                    label: "Number of Reports",
+                    data: categoryValues,
+                    backgroundColor: ["#2563EB", "#7C3AED", "#0891B2", "#F59E0B", "#16A34A", "#DC2626"],
+                    borderRadius: 6
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+            }
+        });
+    }
+    const stCanvas = document.getElementById("statusChart");
+    if (stCanvas && statusLabels.length) {
+        new Chart(stCanvas, {
+            type: "doughnut",
+            data: {
+                labels: statusLabels,
+                datasets: [{
+                    data: statusValues,
+                    backgroundColor: ["#16A34A", "#F59E0B", "#2563EB", "#DC2626"],
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: "bottom" } }
+            }
+        });
+    }
 }
 </script>
 {% endblock %}

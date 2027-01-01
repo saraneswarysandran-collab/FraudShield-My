@@ -14,7 +14,7 @@
     background: #FFFBEB;
     border: 1px solid #FCD34D;
     color: #92400E;
-    font-size: 12px;
+    font-size: 13px;
     margin-bottom: 20px;
     line-height: 1.5;
 }
@@ -38,12 +38,12 @@
     gap: 5px;
     padding: 4px 10px;
     border-radius: 999px;
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 0.6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
     text-transform: uppercase;
     background: #FEF3C7;
-    color: #B45309;
+    color: #92400E;
     border: 1px solid #FCD34D;
     white-space: nowrap;
 }
@@ -54,9 +54,9 @@
     gap: 5px;
     padding: 4px 10px;
     border-radius: 999px;
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 0.6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
     text-transform: uppercase;
     background: #DCFCE7;
     color: #166534;
@@ -104,23 +104,24 @@ a.module-hub-card:hover {
 }
 
 .module-hub-card h4 {
-    font-size: 13px;
+    font-size: 14px;
+    font-weight: 700;
     color: #0F172A;
     line-height: 1.35;
 }
 
 .module-hub-card small {
-    font-size: 11px;
+    font-size: 12px;
     color: #64748B;
 }
 
 .module-pending-tag {
-    font-size: 9px;
+    font-size: 11px;
     font-weight: 700;
-    padding: 3px 7px;
+    padding: 3px 8px;
     border-radius: 999px;
     background: #E2E8F0;
-    color: #475569;
+    color: #334155;
     text-transform: uppercase;
 }
 

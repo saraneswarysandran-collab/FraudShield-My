@@ -1,32 +1,48 @@
 {% extends "base_app.html" %}
 {% block breadcrumb %}My Profile{% endblock %}
 {% block page_title %}My Profile{% endblock %}
-{% block page_subtitle %}Manage your personal account details and password securely.{% endblock %}
+{% block page_subtitle %}Manage your personal account details, role information, and password securely.{% endblock %}
 
 {% block content %}
+<section class="panel" style="margin-bottom:20px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;">
+    <div style="display:flex;align-items:center;gap:16px;min-width:0;">
+        <div class="top-avatar" style="width:54px;height:54px;font-size:18px;" id="profileInitials">
+            {{ ((user.full_name or user.username or "FS")[:2] | upper) }}
+        </div>
+        <div style="min-width:0;">
+            <h2 style="font-size:18px;color:#0B192C;" id="profileSummaryName">{{ user.full_name }}</h2>
+            <p style="font-size:13.5px;color:#64748B;" id="profileSummaryMeta">{{ user.email }} &middot; @{{ user.username }}</p>
+        </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <span id="profileRolePill">{{ user.role }}</span>
+        <span id="profileStatusPill"></span>
+    </div>
+</section>
+
 <div class="profile-grid">
     <section class="panel">
         <div class="panel-header">
             <div>
                 <h3>Account Information</h3>
-                <p>Changes are saved directly to your Oracle account record</p>
+                <p>Updates are saved directly to your Oracle account record</p>
             </div>
-            <span id="profileRolePill">{{ user.role }}</span>
+            <i data-lucide="user-circle"></i>
         </div>
 
-        <form id="profileForm" class="app-form">
+        <form id="profileForm" class="app-form" novalidate>
             <div class="field">
                 <label for="profFullName">Full Name <span class="req">*</span></label>
-                <input type="text" id="profFullName" required maxlength="100">
+                <input type="text" id="profFullName" required maxlength="100" autocomplete="name">
             </div>
             <div class="form-row">
                 <div class="field">
                     <label for="profUsername">Username <span class="req">*</span></label>
-                    <input type="text" id="profUsername" required minlength="3" maxlength="50">
+                    <input type="text" id="profUsername" required minlength="3" maxlength="50" autocomplete="username">
                 </div>
                 <div class="field">
                     <label for="profEmail">Email Address <span class="req">*</span></label>
-                    <input type="email" id="profEmail" required maxlength="150">
+                    <input type="email" id="profEmail" required maxlength="150" autocomplete="email">
                 </div>
             </div>
 
@@ -34,10 +50,10 @@
                 <div class="form-row">
                     <div class="field">
                         <label for="profPhone">Phone Number</label>
-                        <input type="text" id="profPhone" maxlength="20" placeholder="+60 12-345 6789">
+                        <input type="text" id="profPhone" maxlength="20" placeholder="+60 12-345 6789" autocomplete="tel">
                     </div>
                     <div class="field">
-                        <label>Account Status</label>
+                        <label for="profStatus">Account Status</label>
                         <input type="text" id="profStatus" disabled>
                     </div>
                 </div>
@@ -73,21 +89,35 @@
             <i data-lucide="lock"></i>
         </div>
 
-        <form id="passwordForm" class="app-form">
+        <form id="passwordForm" class="app-form" novalidate>
             <div class="field">
                 <label for="currentPassword">Current Password <span class="req">*</span></label>
-                <input type="password" id="currentPassword" required autocomplete="current-password">
+                <div class="password-field-wrap">
+                    <input type="password" id="currentPassword" required autocomplete="current-password" style="padding-right:64px;">
+                    <button type="button" class="password-toggle" data-toggle-password="currentPassword">SHOW</button>
+                </div>
             </div>
             <div class="field">
                 <label for="newPassword">New Password <span class="req">*</span></label>
-                <input type="password" id="newPassword" required minlength="8" autocomplete="new-password">
-                <span class="help-text">Minimum 8 characters with at least one letter and one number.</span>
+                <div class="password-field-wrap">
+                    <input type="password" id="newPassword" required minlength="8" autocomplete="new-password"
+                           data-password-strength="profPw" style="padding-right:64px;">
+                    <button type="button" class="password-toggle" data-toggle-password="newPassword">SHOW</button>
+                </div>
+                <div class="pw-strength">
+                    <div class="pw-strength-bar"><div class="pw-strength-fill" id="profPwFill"></div></div>
+                    <span class="pw-strength-label" id="profPwLabel">Minimum 8 characters with at least one letter and one number.</span>
+                </div>
             </div>
             <div class="field">
                 <label for="confirmNewPassword">Confirm New Password <span class="req">*</span></label>
-                <input type="password" id="confirmNewPassword" required minlength="8" autocomplete="new-password">
+                <div class="password-field-wrap">
+                    <input type="password" id="confirmNewPassword" required minlength="8" autocomplete="new-password" style="padding-right:64px;">
+                    <button type="button" class="password-toggle" data-toggle-password="confirmNewPassword">SHOW</button>
+                </div>
             </div>
-            <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;">
+                <a href="/forgot-password" style="font-size:12.5px;font-weight:600;color:#2563EB;text-decoration:none;">Forgot current password?</a>
                 <button type="submit" class="btn btn-warning" id="savePwBtn">
                     <i data-lucide="key-round"></i> Update Password
                 </button>
@@ -98,11 +128,16 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/validation.js"></script>
+<script src="/static/js/auth.js"></script>
 <script>
 async function loadProfile() {
     try {
         const p = await FS.apiFetch("/api/auth/me");
         document.getElementById("profileRolePill").innerHTML = FS.statusPill(p.role);
+        document.getElementById("profileSummaryName").textContent = p.full_name || p.username || "Account";
+        document.getElementById("profileSummaryMeta").textContent = `${p.email || ""} · @${p.username || ""}`;
+        document.getElementById("profileInitials").textContent = ((p.full_name || p.username || "FS").slice(0, 2)).toUpperCase();
         document.getElementById("profFullName").value = p.full_name || "";
         document.getElementById("profUsername").value = p.username || "";
         document.getElementById("profEmail").value = p.email || "";
@@ -111,11 +146,14 @@ async function loadProfile() {
             document.getElementById("staffFields").hidden = false;
             document.getElementById("profDept").value = p.department || "";
             document.getElementById("profPos").value = p.position || "";
+            document.getElementById("profileStatusPill").innerHTML = "";
         } else {
             document.getElementById("userFields").hidden = false;
             document.getElementById("profPhone").value = p.phone_number || "";
             document.getElementById("profStatus").value = p.account_status || "ACTIVE";
+            document.getElementById("profileStatusPill").innerHTML = FS.statusPill(p.account_status || "ACTIVE");
         }
+        FS.refreshIcons();
     } catch (err) {
         FS.toast(err.message, "error");
     }
@@ -123,51 +161,86 @@ async function loadProfile() {
 
 document.getElementById("profileForm").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const fnEl = document.getElementById("profFullName");
+    const unEl = document.getElementById("profUsername");
+    const emEl = document.getElementById("profEmail");
+    [fnEl, unEl, emEl].forEach((el) => FSValidate.clearFieldError(el));
+
+    if (fnEl.value.trim().length < 2) {
+        FSValidate.setFieldError(fnEl, "Full name must be at least 2 characters.");
+        return;
+    }
+    if (!FSValidate.isValidUsername(unEl.value)) {
+        FSValidate.setFieldError(unEl, "Username must be 3–50 chars (letters, numbers, ., _, -).");
+        return;
+    }
+    if (!FSValidate.isValidEmail(emEl.value)) {
+        FSValidate.setFieldError(emEl, "Please enter a valid email address.");
+        return;
+    }
+
     const btn = document.getElementById("saveProfileBtn");
-    btn.disabled = true;
+    FS.setButtonLoading(btn, true, "Saving...");
     try {
         const payload = {
-            full_name: document.getElementById("profFullName").value.trim(),
-            username: document.getElementById("profUsername").value.trim(),
-            email: document.getElementById("profEmail").value.trim(),
+            full_name: fnEl.value.trim(),
+            username: unEl.value.trim(),
+            email: emEl.value.trim(),
             phone_number: document.getElementById("profPhone").value.trim() || null,
             department: document.getElementById("profDept").value.trim() || null,
             position: document.getElementById("profPos").value.trim() || null,
         };
         const res = await FS.apiFetch("/api/auth/profile", { method: "PUT", body: payload });
         FS.toast(res.message, "success");
+        await loadProfile();
     } catch (err) {
         FS.toast(err.message, "error");
     } finally {
-        btn.disabled = false;
+        FS.setButtonLoading(btn, false);
     }
 });
 
 document.getElementById("passwordForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const np = document.getElementById("newPassword").value;
-    const cp = document.getElementById("confirmNewPassword").value;
-    if (np !== cp) {
-        FS.toast("New passwords do not match.", "error");
+    const curEl = document.getElementById("currentPassword");
+    const npEl = document.getElementById("newPassword");
+    const cpEl = document.getElementById("confirmNewPassword");
+    [curEl, npEl, cpEl].forEach((el) => FSValidate.clearFieldError(el));
+
+    if (!curEl.value) {
+        FSValidate.setFieldError(curEl, "Enter your current password.");
         return;
     }
+    if (!FSValidate.isStrongPassword(npEl.value)) {
+        FSValidate.setFieldError(npEl, "Password must be at least 8 characters with letters and numbers.");
+        return;
+    }
+    if (npEl.value !== cpEl.value) {
+        FSValidate.setFieldError(cpEl, "New passwords do not match.");
+        return;
+    }
+
     const btn = document.getElementById("savePwBtn");
-    btn.disabled = true;
+    FS.setButtonLoading(btn, true, "Updating...");
     try {
         const res = await FS.apiFetch("/api/auth/change-password", {
             method: "POST",
             body: {
-                current_password: document.getElementById("currentPassword").value,
-                new_password: np,
-                confirm_password: cp,
+                current_password: curEl.value,
+                new_password: npEl.value,
+                confirm_password: cpEl.value,
             },
         });
         FS.toast(res.message, "success");
         e.target.reset();
+        const fill = document.getElementById("profPwFill");
+        const label = document.getElementById("profPwLabel");
+        if (fill) fill.style.width = "0";
+        if (label) label.textContent = "Minimum 8 characters with at least one letter and one number.";
     } catch (err) {
         FS.toast(err.message, "error");
     } finally {
-        btn.disabled = false;
+        FS.setButtonLoading(btn, false);
     }
 });
 

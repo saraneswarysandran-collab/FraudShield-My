@@ -21,11 +21,25 @@ from backend.schemas.module1 import (
     ALLOWED_USER_STATUSES,
     ALLOWED_VERIFICATION_STATUSES,
 )
+from backend.services.module2_adapter import get_data_mode as get_m2_mode
+from backend.services.module3_adapter import get_data_mode as get_m3_mode
+from backend.services.module5_adapter import get_data_mode as get_m5_mode
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 templates = Jinja2Templates(directory=str(BASE_DIR / "frontend" / "templates"))
 
 router = APIRouter()
+
+
+def _get_module_modes() -> dict[str, str]:
+    """Return actual configured data modes for integrated modules."""
+    return {
+        "m1": "live",
+        "m2": get_m2_mode(),
+        "m3": get_m3_mode(),
+        "m4": "live",
+        "m5": get_m5_mode(),
+    }
 
 
 def _forbidden(request: Request, user: dict, message: str = "You do not have permission to access this page."):
@@ -113,6 +127,7 @@ def investigator_dashboard(request: Request):
             "title": "Investigator Dashboard | FraudShieldMY",
             "user": user,
             "active_page": "dashboard",
+            "module_modes": _get_module_modes(),
         },
     )
 
@@ -129,6 +144,7 @@ def admin_dashboard(request: Request):
             "title": "Admin Dashboard | FraudShieldMY",
             "user": user,
             "active_page": "dashboard",
+            "module_modes": _get_module_modes(),
         },
     )
 

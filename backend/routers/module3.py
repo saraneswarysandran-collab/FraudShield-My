@@ -84,22 +84,31 @@ def module3_cases_page(request: Request):
     if resp:
         return resp
 
-    payload = get_cases_payload()
-    cases = payload["cases"]
+    try:
+        payload = get_cases_payload()
+        cases = payload["cases"]
+        data_source = payload["data_source"]
+        mode_note = payload["mode_note"]
+    except Exception as exc:
+        cases = []
+        data_source = "unavailable"
+        mode_note = getattr(exc, "detail", None) or "SQL Server database is currently unavailable."
+
     return templates.TemplateResponse(
         request=request,
         name="module3/cases.html",
         context={
             "title": "Fraud Cases (Module 3) | FraudShieldMY",
             "user": user,
+            "is_admin": user["role"] == ROLE_ADMIN,
             "active_page": "m3_cases",
             "cases": cases,
             "total_cases": len(cases),
             "open_cases": sum(1 for c in cases if c.get("STATUS") == "Open"),
             "investigating_cases": sum(1 for c in cases if c.get("STATUS") == "Under Investigation"),
             "closed_cases": sum(1 for c in cases if c.get("STATUS") == "Closed"),
-            "data_source": payload["data_source"],
-            "mode_note": payload["mode_note"],
+            "data_source": data_source,
+            "mode_note": mode_note,
         },
     )
 
@@ -110,17 +119,27 @@ def module3_new_case_page(request: Request):
     if resp:
         return resp
 
-    inv_payload = get_investigators_payload()
+    try:
+        inv_payload = get_investigators_payload()
+        investigators = inv_payload["investigators"]
+        data_source = inv_payload["data_source"]
+        mode_note = inv_payload["mode_note"]
+    except Exception as exc:
+        investigators = []
+        data_source = "unavailable"
+        mode_note = getattr(exc, "detail", None) or "SQL Server database is currently unavailable."
+
     return templates.TemplateResponse(
         request=request,
         name="module3/new_case.html",
         context={
             "title": "Create New Case (Module 3) | FraudShieldMY",
             "user": user,
+            "is_admin": user["role"] == ROLE_ADMIN,
             "active_page": "m3_cases",
-            "investigators": inv_payload["investigators"],
-            "data_source": inv_payload["data_source"],
-            "mode_note": inv_payload["mode_note"],
+            "investigators": investigators,
+            "data_source": data_source,
+            "mode_note": mode_note,
         },
     )
 
@@ -131,7 +150,25 @@ def module3_case_details_page(request: Request, case_id: str):
     if resp:
         return resp
 
-    payload = get_case_detail_payload(case_id)
+    try:
+        payload = get_case_detail_payload(case_id)
+    except Exception as exc:
+        return templates.TemplateResponse(
+            request=request,
+            name="module3/case_details.html",
+            context={
+                "title": "Case Unavailable (Module 3) | FraudShieldMY",
+                "user": user,
+                "is_admin": user["role"] == ROLE_ADMIN,
+                "active_page": "m3_cases",
+                "case": None,
+                "missing_case_id": case_id,
+                "data_source": "unavailable",
+                "mode_note": getattr(exc, "detail", None) or "SQL Server database is currently unavailable.",
+            },
+            status_code=503,
+        )
+
     if payload["case"] is None:
         return templates.TemplateResponse(
             request=request,
@@ -139,6 +176,7 @@ def module3_case_details_page(request: Request, case_id: str):
             context={
                 "title": "Case Not Found (Module 3) | FraudShieldMY",
                 "user": user,
+                "is_admin": user["role"] == ROLE_ADMIN,
                 "active_page": "m3_cases",
                 "case": None,
                 "missing_case_id": case_id,
@@ -154,6 +192,7 @@ def module3_case_details_page(request: Request, case_id: str):
         context={
             "title": f"Case {case_id} (Module 3) | FraudShieldMY",
             "user": user,
+            "is_admin": user["role"] == ROLE_ADMIN,
             "active_page": "m3_cases",
             "case": payload["case"],
             "missing_case_id": None,
@@ -169,22 +208,31 @@ def module3_progress_page(request: Request):
     if resp:
         return resp
 
-    payload = get_progress_payload()
-    activities = payload["activities"]
+    try:
+        payload = get_progress_payload()
+        activities = payload["activities"]
+        data_source = payload["data_source"]
+        mode_note = payload["mode_note"]
+    except Exception as exc:
+        activities = []
+        data_source = "unavailable"
+        mode_note = getattr(exc, "detail", None) or "SQL Server database is currently unavailable."
+
     return templates.TemplateResponse(
         request=request,
         name="module3/investigation_progress.html",
         context={
             "title": "Investigation Progress (Module 3) | FraudShieldMY",
             "user": user,
+            "is_admin": user["role"] == ROLE_ADMIN,
             "active_page": "m3_progress",
             "activities": activities,
             "total_activities": len(activities),
             "ongoing_activities": sum(1 for a in activities if a.get("STATUS") == "In Progress"),
             "completed_activities": sum(1 for a in activities if a.get("STATUS") == "Completed"),
             "pending_activities": sum(1 for a in activities if a.get("STATUS") == "Pending"),
-            "data_source": payload["data_source"],
-            "mode_note": payload["mode_note"],
+            "data_source": data_source,
+            "mode_note": mode_note,
         },
     )
 

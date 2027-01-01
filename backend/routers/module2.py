@@ -74,7 +74,13 @@ def module2_reports_page(request: Request):
     if resp:
         return resp
 
-    types_payload = list_fraud_types()
+    try:
+        types_payload = list_fraud_types()
+        data_source = types_payload["data_source"]
+        mode_note = types_payload["mode_note"]
+    except HTTPException as exc:
+        data_source = "unavailable"
+        mode_note = exc.detail
     return templates.TemplateResponse(
         request=request,
         name="module2/reports.html",
@@ -85,8 +91,8 @@ def module2_reports_page(request: Request):
             "can_manage": user["role"] in (ROLE_ADMIN, ROLE_INVESTIGATOR),
             "is_admin": user["role"] == ROLE_ADMIN,
             "report_statuses": ALLOWED_REPORT_STATUSES,
-            "data_source": types_payload["data_source"],
-            "mode_note": types_payload["mode_note"],
+            "data_source": data_source,
+            "mode_note": mode_note,
         },
     )
 
@@ -102,7 +108,13 @@ def module2_categories_page(request: Request):
     if resp:
         return resp
 
-    types_payload = list_fraud_types()
+    try:
+        types_payload = list_fraud_types()
+        data_source = types_payload["data_source"]
+        mode_note = types_payload["mode_note"]
+    except HTTPException as exc:
+        data_source = "unavailable"
+        mode_note = exc.detail
     return templates.TemplateResponse(
         request=request,
         name="module2/categories.html",
@@ -111,8 +123,8 @@ def module2_categories_page(request: Request):
             "user": user,
             "active_page": "m2_categories",
             "is_admin": user["role"] == ROLE_ADMIN,
-            "data_source": types_payload["data_source"],
-            "mode_note": types_payload["mode_note"],
+            "data_source": data_source,
+            "mode_note": mode_note,
         },
     )
 

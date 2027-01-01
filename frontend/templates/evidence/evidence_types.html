@@ -1,32 +1,73 @@
 {% extends "base_app.html" %}
-{% block breadcrumb %}Evidence Types{% endblock %}
+{% block breadcrumb %}Module 4 / Evidence Types{% endblock %}
 {% block page_title %}Evidence Type Management{% endblock %}
-{% block page_subtitle %}Module 4: Manage categories used to classify digital fraud evidence in Oracle.{% endblock %}
+{% block page_subtitle %}Manage categories used to classify digital fraud evidence in Oracle.{% endblock %}
 
 {% block content %}
+<section class="stats-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));" aria-label="Evidence types summary">
+    <div class="stat-card">
+        <div class="stat-top"><span>Total Categories</span><div class="stat-icon blue"><i data-lucide="layers"></i></div></div>
+        <h2 id="etStatTotal">&mdash;</h2>
+        <p class="stat-note">Defined in Oracle</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>In Use</span><div class="stat-icon" style="background:#CCFBF1;color:#0F766E;"><i data-lucide="link-2"></i></div></div>
+        <h2 id="etStatUsed">&mdash;</h2>
+        <p class="stat-note">Categories with linked files</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Total Linked Records</span><div class="stat-icon violet"><i data-lucide="paperclip"></i></div></div>
+        <h2 id="etStatLinked">&mdash;</h2>
+        <p class="stat-note">Across shown categories</p>
+    </div>
+</section>
+
 <section class="panel">
     <div class="toolbar">
         <div class="toolbar-filters">
+            <label for="etSearch" class="sr-only">Search evidence types</label>
             <input type="search" id="etSearch" placeholder="Search evidence type name or description...">
+            <button type="button" class="btn btn-secondary btn-sm" id="etResetBtn">Clear</button>
             <span class="record-count" id="etCount">0 types</span>
         </div>
-        <button class="btn btn-primary" type="button" id="addEtBtn">
-            <i data-lucide="plus"></i> Add Evidence Type
-        </button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a href="/manage/evidence" class="btn btn-secondary">
+                <i data-lucide="paperclip"></i> Evidence Records
+            </a>
+            <button class="btn btn-primary" type="button" id="addEtBtn">
+                <i data-lucide="plus"></i> Add Evidence Type
+            </button>
+        </div>
     </div>
 
     <div class="table-wrapper" id="etTableBox">
         <div class="loading-state"><div class="spinner"></div>Loading evidence types...</div>
     </div>
+    <div class="table-footer" id="etPagination" hidden></div>
 </section>
 
+<!-- VIEW DETAILS MODAL -->
+<div class="modal-backdrop" id="etDetailModal">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+            <h3>Evidence Type Details</h3>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="etDetailModal">&times;</button>
+        </div>
+        <div class="modal-body" id="etDetailBody"></div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="etDetailModal">Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- CREATE / EDIT MODAL -->
 <div class="modal-backdrop" id="etModal">
     <div class="modal-dialog modal-sm">
         <div class="modal-header">
             <h3 id="etModalTitle">Add Evidence Type</h3>
-            <button type="button" class="modal-close" data-close-modal="etModal">&times;</button>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="etModal">&times;</button>
         </div>
-        <form id="etForm" class="app-form">
+        <form id="etForm" class="app-form" novalidate>
             <div class="modal-body">
                 <input type="hidden" id="editEtId">
                 <div class="field">
@@ -34,7 +75,7 @@
                     <input type="text" id="etName" required maxlength="100" placeholder="e.g. WhatsApp Chat Screenshot">
                 </div>
                 <div class="field">
-                    <label for="etDesc">Description</label>
+                    <label for="etDesc">Description (optional)</label>
                     <textarea id="etDesc" maxlength="500" placeholder="Describe what files belong in this category..."></textarea>
                 </div>
             </div>
@@ -48,9 +89,104 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/validation.js"></script>
 <script>
 const IS_ADMIN = {{ "true" if is_admin else "false" }};
+const ET_PAGE_SIZE = 10;
 let cachedTypes = [];
+let etPage = 1;
+let etSortKey = "evidence_type_id";
+let etSortDir = "asc";
+
+function updateEtStats(rows) {
+    document.getElementById("etStatTotal").textContent = rows.length;
+    document.getElementById("etStatUsed").textContent = rows.filter(t => Number(t.evidence_count || 0) > 0).length;
+    document.getElementById("etStatLinked").textContent = rows.reduce((sum, t) => sum + Number(t.evidence_count || 0), 0);
+}
+
+function etSortInd(key) {
+    if (etSortKey !== key) return '<span class="sort-indicator" aria-hidden="true">&#8597;</span>';
+    return `<span class="sort-indicator" aria-hidden="true">${etSortDir === "asc" ? "&#8593;" : "&#8595;"}</span>`;
+}
+
+function renderTypesTable() {
+    const box = document.getElementById("etTableBox");
+    const pager = document.getElementById("etPagination");
+    document.getElementById("etCount").textContent = `${cachedTypes.length} type${cachedTypes.length === 1 ? "" : "s"}`;
+    updateEtStats(cachedTypes);
+
+    if (!cachedTypes.length) {
+        box.innerHTML = FS.renderEmptyState({
+            title: "No evidence types found",
+            message: "Try clearing your search or create a new evidence category.",
+        });
+        pager.hidden = true;
+        pager.innerHTML = "";
+        FS.refreshIcons();
+        return;
+    }
+
+    const sorted = FS.sortRows(cachedTypes, etSortKey, etSortDir);
+    const paged = FS.paginate(sorted, etPage, ET_PAGE_SIZE);
+    etPage = paged.page;
+
+    const th = (key, label) => {
+        const cls = etSortKey === key ? `sortable sorted-${etSortDir}` : "sortable";
+        return `<th class="${cls}" data-sort="${key}" tabindex="0" role="button" aria-label="Sort by ${label}">${label} ${etSortInd(key)}</th>`;
+    };
+
+    box.innerHTML = `
+        <table class="data-table">
+            <thead>
+                <tr>
+                    ${th("evidence_type_id", "ID")}
+                    ${th("type_name", "Type Name")}
+                    <th>Description</th>
+                    ${th("evidence_count", "Linked Evidence")}
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${paged.items.map(t => `
+                    <tr>
+                        <td class="id-cell">#ET-${t.evidence_type_id}</td>
+                        <td><strong>${FS.escapeHtml(t.type_name)}</strong></td>
+                        <td class="wrap-cell">${FS.escapeHtml(t.description || "—")}</td>
+                        <td><span class="pill pill-blue">${t.evidence_count || 0} record${Number(t.evidence_count || 0) === 1 ? "" : "s"}</span></td>
+                        <td>
+                            <div class="action-group">
+                                <button type="button" class="btn-icon" title="View details" aria-label="View details for evidence type ${t.evidence_type_id}" onclick="viewType(${t.evidence_type_id})"><i data-lucide="eye"></i></button>
+                                <button type="button" class="btn-icon" title="Edit type" aria-label="Edit evidence type ${t.evidence_type_id}" onclick="openEditType(${t.evidence_type_id})"><i data-lucide="pencil"></i></button>
+                                ${IS_ADMIN ? `<button type="button" class="btn-icon danger" title="Delete type" aria-label="Delete evidence type ${t.evidence_type_id}" onclick="deleteType(${t.evidence_type_id})"><i data-lucide="trash-2"></i></button>` : ""}
+                            </div>
+                        </td>
+                    </tr>`).join("")}
+            </tbody>
+        </table>`;
+
+    box.querySelectorAll("th.sortable").forEach((header) => {
+        const handler = () => {
+            const key = header.getAttribute("data-sort");
+            if (etSortKey === key) etSortDir = etSortDir === "asc" ? "desc" : "asc";
+            else { etSortKey = key; etSortDir = "asc"; }
+            etPage = 1;
+            renderTypesTable();
+        };
+        header.addEventListener("click", handler);
+        header.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handler(); }
+        });
+    });
+
+    pager.hidden = false;
+    FS.renderPagination(pager, {
+        page: paged.page,
+        pageSize: ET_PAGE_SIZE,
+        total: paged.total,
+        onPageChange: (next) => { etPage = next; renderTypesTable(); },
+    });
+    FS.refreshIcons();
+}
 
 async function loadTypes() {
     const q = document.getElementById("etSearch").value.trim();
@@ -59,47 +195,32 @@ async function loadTypes() {
     try {
         const res = await FS.apiFetch(`/evidence-types${q ? `?search=${encodeURIComponent(q)}` : ""}`);
         cachedTypes = res.records || [];
-        document.getElementById("etCount").textContent = `${cachedTypes.length} type(s)`;
-        if (!cachedTypes.length) {
-            box.innerHTML = '<div class="empty-state">No evidence types found.</div>';
-            return;
-        }
-        box.innerHTML = `
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Type Name</th>
-                        <th>Description</th>
-                        <th>Linked Evidence</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${cachedTypes.map(t => `
-                        <tr>
-                            <td class="id-cell">#ET-${t.evidence_type_id}</td>
-                            <td><strong>${FS.escapeHtml(t.type_name)}</strong></td>
-                            <td class="wrap-cell">${FS.escapeHtml(t.description || "—")}</td>
-                            <td><span class="pill pill-blue">${t.evidence_count || 0} record(s)</span></td>
-                            <td>
-                                <div class="action-group">
-                                    <button type="button" class="btn-icon" title="Edit" onclick="openEditType(${t.evidence_type_id})"><i data-lucide="pencil"></i></button>
-                                    ${IS_ADMIN ? `<button type="button" class="btn-icon danger" title="Delete" onclick="deleteType(${t.evidence_type_id})"><i data-lucide="trash-2"></i></button>` : ""}
-                                </div>
-                            </td>
-                        </tr>`).join("")}
-                </tbody>
-            </table>`;
-        FS.refreshIcons();
+        etPage = 1;
+        renderTypesTable();
     } catch (err) {
-        box.innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+        box.innerHTML = FS.renderErrorState({ message: err.message });
+        document.getElementById("etPagination").hidden = true;
         FS.toast(err.message, "error");
+        FS.refreshIcons();
     }
+}
+
+function viewType(id) {
+    const t = cachedTypes.find(x => x.evidence_type_id === id);
+    if (!t) return;
+    document.getElementById("etDetailBody").innerHTML = `
+        <div class="detail-grid">
+            <div class="detail-item"><small>Type ID</small><strong>#ET-${t.evidence_type_id}</strong></div>
+            <div class="detail-item"><small>Linked Evidence</small><span class="pill pill-blue">${t.evidence_count || 0} record(s)</span></div>
+            <div class="detail-item full"><small>Type Name</small><strong>${FS.escapeHtml(t.type_name)}</strong></div>
+            <div class="detail-item full"><small>Description</small><span>${FS.escapeHtml(t.description || "No description provided.")}</span></div>
+        </div>`;
+    FS.openModal("etDetailModal");
 }
 
 function openCreateType() {
     document.getElementById("etForm").reset();
+    FSValidate.clearFieldError(document.getElementById("etName"));
     document.getElementById("editEtId").value = "";
     document.getElementById("etModalTitle").textContent = "Add Evidence Type";
     FS.openModal("etModal");
@@ -108,6 +229,7 @@ function openCreateType() {
 function openEditType(id) {
     const t = cachedTypes.find(x => x.evidence_type_id === id);
     if (!t) return;
+    FSValidate.clearFieldError(document.getElementById("etName"));
     document.getElementById("editEtId").value = t.evidence_type_id;
     document.getElementById("etModalTitle").textContent = `Edit Evidence Type #ET-${t.evidence_type_id}`;
     document.getElementById("etName").value = t.type_name || "";
@@ -120,7 +242,7 @@ function deleteType(id) {
     const name = t ? t.type_name : `#ET-${id}`;
     FS.confirmAction({
         title: "Delete Evidence Type",
-        message: `Are you sure you want to delete "${name}"? Types referenced by existing evidence records cannot be deleted.`,
+        message: `Are you sure you want to delete "${name}"? Categories linked to existing evidence records cannot be deleted.`,
         confirmText: "Delete Type",
         danger: true,
         onConfirm: async () => {
@@ -139,19 +261,29 @@ let etTimer;
 document.addEventListener("DOMContentLoaded", () => {
     loadTypes();
     document.getElementById("addEtBtn").addEventListener("click", openCreateType);
+    document.getElementById("etResetBtn").addEventListener("click", () => {
+        document.getElementById("etSearch").value = "";
+        loadTypes();
+    });
     document.getElementById("etSearch").addEventListener("input", () => {
         clearTimeout(etTimer);
         etTimer = setTimeout(loadTypes, 250);
     });
     document.getElementById("etForm").addEventListener("submit", async (e) => {
         e.preventDefault();
+        const nameEl = document.getElementById("etName");
+        FSValidate.clearFieldError(nameEl);
+        if (!nameEl.value.trim()) {
+            FSValidate.setFieldError(nameEl, "Please enter a category name.");
+            return;
+        }
         const id = document.getElementById("editEtId").value;
         const payload = {
-            type_name: document.getElementById("etName").value.trim(),
+            type_name: nameEl.value.trim(),
             description: document.getElementById("etDesc").value.trim() || null,
         };
         const btn = document.getElementById("saveEtBtn");
-        btn.disabled = true;
+        FS.setButtonLoading(btn, true, id ? "Updating..." : "Saving...");
         try {
             if (id) {
                 await FS.apiFetch(`/evidence-types/${id}`, { method: "PUT", body: payload });
@@ -165,7 +297,7 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch (err) {
             FS.toast(err.message, "error");
         } finally {
-            btn.disabled = false;
+            FS.setButtonLoading(btn, false);
         }
     });
 });

@@ -114,7 +114,24 @@ def module5_analytics_page(request: Request):
     if resp:
         return resp
 
-    payload = get_analytics_payload()
+    try:
+        payload = get_analytics_payload()
+    except Exception as exc:
+        payload = {
+            "total_reports": 0,
+            "pending_reports": 0,
+            "verified_reports": 0,
+            "most_reported_scam": "Unavailable",
+            "recent_reports": [],
+            "category_labels": [],
+            "category_values": [],
+            "status_labels": [],
+            "status_values": [],
+            "trend_labels": [],
+            "trend_values": [],
+            "data_source": "unavailable",
+            "mode_note": getattr(exc, "detail", None) or "Database is currently unavailable.",
+        }
 
     return templates.TemplateResponse(
         request=request,
@@ -122,6 +139,7 @@ def module5_analytics_page(request: Request):
         context={
             "title": "Fraud Analytics (Module 5) | FraudShieldMY",
             "user": user,
+            "is_admin": user["role"] == ROLE_ADMIN,
             "active_page": "m5_analytics",
             **payload,
         },
@@ -135,7 +153,19 @@ def module5_fraud_analysis_page(request: Request):
     if resp:
         return resp
 
-    payload = get_fraud_analysis_payload()
+    try:
+        payload = get_fraud_analysis_payload()
+    except Exception as exc:
+        payload = {
+            "total_categories": 0,
+            "top_category": "Unavailable",
+            "total_analysed": 0,
+            "category_analysis": [],
+            "analysis_labels": [],
+            "analysis_values": [],
+            "data_source": "unavailable",
+            "mode_note": getattr(exc, "detail", None) or "Database is currently unavailable.",
+        }
 
     return templates.TemplateResponse(
         request=request,
@@ -143,6 +173,7 @@ def module5_fraud_analysis_page(request: Request):
         context={
             "title": "Fraud Analysis (Module 5) | FraudShieldMY",
             "user": user,
+            "is_admin": user["role"] == ROLE_ADMIN,
             "active_page": "m5_analysis",
             **payload,
         },
@@ -161,11 +192,25 @@ def module5_notifications_page(
     if resp:
         return resp
 
-    payload = get_notifications_payload(
-        search=search,
-        notif_type=notif_type,
-        status=status,
-    )
+    try:
+        payload = get_notifications_payload(
+            search=search,
+            notif_type=notif_type,
+            status=status,
+        )
+    except Exception as exc:
+        payload = {
+            "total_alerts": 0,
+            "unread_alerts": 0,
+            "resolved_alerts": 0,
+            "alerts": [],
+            "notification_types": [],
+            "search": search,
+            "notif_type": notif_type,
+            "status": status,
+            "data_source": "unavailable",
+            "mode_note": getattr(exc, "detail", None) or "PostgreSQL database is currently unavailable.",
+        }
 
     return templates.TemplateResponse(
         request=request,
@@ -173,6 +218,7 @@ def module5_notifications_page(
         context={
             "title": "Alert Management (Module 5) | FraudShieldMY",
             "user": user,
+            "is_admin": user["role"] == ROLE_ADMIN,
             "active_page": "m5_alerts",
             **payload,
         },

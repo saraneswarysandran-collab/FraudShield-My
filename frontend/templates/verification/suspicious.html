@@ -1,33 +1,68 @@
 {% extends "base_app.html" %}
-{% block breadcrumb %}{% if can_manage %}Suspicious Entities{% else %}Scam Entity Lookup{% endif %}{% endblock %}
-{% block page_title %}{% if can_manage %}Suspicious Entity Management{% else %}Verified Scam Entity Lookup{% endif %}{% endblock %}
-{% block page_subtitle %}{% if can_manage %}Manage suspicious phone numbers, bank accounts, websites, and fraud identifiers.{% else %}Search verified suspicious phone numbers, bank accounts, and websites reported in Malaysia.{% endif %}{% endblock %}
+{% block breadcrumb %}{% if can_manage %}Module 1 / Suspicious Entities{% else %}Scam Entity Lookup{% endif %}{% endblock %}
+{% block page_title %}{% if can_manage %}Suspicious Entity Management{% else %}Check a Suspicious Phone, Account or Website{% endif %}{% endblock %}
+{% block page_subtitle %}{% if can_manage %}Manage suspicious phone numbers, bank accounts, websites, and fraud identifiers in Oracle.{% else %}Before sending money or replying to an unknown caller, search verified scam records below.{% endif %}{% endblock %}
 
 {% block content %}
+{% if not can_manage %}
+<div class="info-banner blue">
+    <i data-lucide="shield-check"></i>
+    <span><strong>Safety Tip:</strong> Type a phone number (e.g. <code>012-3456789</code>), bank account number, or website address into the search box below to check if investigators have verified it as suspicious.</span>
+</div>
+{% endif %}
+
+<section class="stats-grid" aria-label="Suspicious entities summary">
+    <div class="stat-card">
+        <div class="stat-top"><span>Total Records</span><div class="stat-icon blue"><i data-lucide="shield-alert"></i></div></div>
+        <h2 id="seStatTotal">&mdash;</h2>
+        <p class="stat-note">Matching entities</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>High / Critical Risk</span><div class="stat-icon red"><i data-lucide="alert-triangle"></i></div></div>
+        <h2 id="seStatHigh">&mdash;</h2>
+        <p class="stat-note">Extra caution advised</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Verified Scams</span><div class="stat-icon amber"><i data-lucide="badge-check"></i></div></div>
+        <h2 id="seStatVerified">&mdash;</h2>
+        <p class="stat-note">Confirmed by investigators</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Under Review</span><div class="stat-icon violet"><i data-lucide="clock"></i></div></div>
+        <h2 id="seStatReview">&mdash;</h2>
+        <p class="stat-note">Pending final decision</p>
+    </div>
+</section>
+
 <section class="panel">
     <div class="toolbar">
         <div class="toolbar-filters">
-            <input type="search" id="suspSearch" placeholder="Search value, type, or request ID...">
+            <label for="suspSearch" class="sr-only">Search suspicious entities</label>
+            <input type="search" id="suspSearch" placeholder="Type phone number, bank account, or website...">
+            <label for="suspTypeFilter" class="sr-only">Filter by type</label>
             <select id="suspTypeFilter">
                 <option value="">All Types</option>
                 {% for t in suspicious_types %}
-                    <option value="{{ t }}">{{ t | replace("_", " ") }}</option>
+                    <option value="{{ t }}">{{ t | replace("_", " ") | title }}</option>
                 {% endfor %}
             </select>
+            <label for="suspRiskFilter" class="sr-only">Filter by risk level</label>
             <select id="suspRiskFilter">
                 <option value="">All Risk Levels</option>
                 {% for r in risk_levels %}
-                    <option value="{{ r }}">{{ r }}</option>
+                    <option value="{{ r }}">{{ r | title }}</option>
                 {% endfor %}
             </select>
             {% if can_manage %}
+            <label for="suspStatusFilter" class="sr-only">Filter by verification status</label>
             <select id="suspStatusFilter">
                 <option value="">All Verification Statuses</option>
                 {% for vs in verification_statuses %}
-                    <option value="{{ vs }}">{{ vs | replace("_", " ") }}</option>
+                    <option value="{{ vs }}">{{ vs | replace("_", " ") | title }}</option>
                 {% endfor %}
             </select>
             {% endif %}
+            <button type="button" class="btn btn-secondary btn-sm" id="suspResetBtn">Clear</button>
             <span class="record-count" id="suspCount">0 entities</span>
         </div>
         {% if can_manage %}
@@ -40,6 +75,7 @@
     <div class="table-wrapper" id="suspTableBox">
         <div class="loading-state"><div class="spinner"></div>Loading suspicious entities...</div>
     </div>
+    <div class="table-footer" id="suspPagination" hidden></div>
 </section>
 
 <!-- VIEW DETAILS MODAL -->
@@ -47,7 +83,7 @@
     <div class="modal-dialog">
         <div class="modal-header">
             <h3>Suspicious Entity Details</h3>
-            <button type="button" class="modal-close" data-close-modal="suspDetailModal">&times;</button>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="suspDetailModal">&times;</button>
         </div>
         <div class="modal-body" id="suspDetailBody"></div>
         <div class="modal-footer">
@@ -61,9 +97,9 @@
     <div class="modal-dialog">
         <div class="modal-header">
             <h3 id="suspModalTitle">Add Suspicious Entity</h3>
-            <button type="button" class="modal-close" data-close-modal="suspModal">&times;</button>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="suspModal">&times;</button>
         </div>
-        <form id="suspForm" class="app-form">
+        <form id="suspForm" class="app-form" novalidate>
             <div class="modal-body">
                 <input type="hidden" id="editSuspId">
 
@@ -80,7 +116,7 @@
                     <div id="suNewReqFields" class="field">
                         <label for="suReportId">Report ID (Logical MySQL FRAUD_REPORT) <span class="req">*</span></label>
                         <div class="inline-check-row">
-                            <input type="number" id="suReportId" min="1" placeholder="e.g. 101">
+                            <input type="number" id="suReportId" min="1" placeholder="e.g. 1">
                             <button type="button" class="btn btn-secondary" onclick="FS.checkReportId('suReportId','suReportCheck')">Verify ID</button>
                         </div>
                         <div id="suReportCheck" class="report-check-msg" hidden></div>
@@ -99,7 +135,7 @@
                         <label for="suType">Entity Type <span class="req">*</span></label>
                         <select id="suType" required>
                             {% for t in suspicious_types %}
-                                <option value="{{ t }}">{{ t | replace("_", " ") }}</option>
+                                <option value="{{ t }}">{{ t | replace("_", " ") | title }}</option>
                             {% endfor %}
                         </select>
                     </div>
@@ -107,7 +143,7 @@
                         <label for="suRisk">Risk Level</label>
                         <select id="suRisk">
                             {% for r in risk_levels %}
-                                <option value="{{ r }}" {% if r == "MEDIUM" %}selected{% endif %}>{{ r }}</option>
+                                <option value="{{ r }}" {% if r == "MEDIUM" %}selected{% endif %}>{{ r | title }}</option>
                             {% endfor %}
                         </select>
                     </div>
@@ -123,7 +159,7 @@
                         <label for="suVStatus">Verification Status</label>
                         <select id="suVStatus">
                             {% for vs in verification_statuses %}
-                                <option value="{{ vs }}">{{ vs | replace("_", " ") }}</option>
+                                <option value="{{ vs }}">{{ vs | replace("_", " ") | title }}</option>
                             {% endfor %}
                         </select>
                     </div>
@@ -131,7 +167,7 @@
                         <label for="suCStatus">Current Status</label>
                         <select id="suCStatus">
                             {% for cs in current_statuses %}
-                                <option value="{{ cs }}" {% if cs == "UNDER_REVIEW" %}selected{% endif %}>{{ cs | replace("_", " ") }}</option>
+                                <option value="{{ cs }}" {% if cs == "UNDER_REVIEW" %}selected{% endif %}>{{ cs | replace("_", " ") | title }}</option>
                             {% endfor %}
                         </select>
                     </div>
@@ -148,9 +184,113 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/validation.js"></script>
 <script>
 const CAN_MANAGE = {{ "true" if can_manage else "false" }};
+const SUSP_PAGE_SIZE = 10;
 let cachedSusp = [];
+let suspPage = 1;
+let suspSortKey = "suspicious_id";
+let suspSortDir = "desc";
+
+function updateSuspStats(rows) {
+    document.getElementById("seStatTotal").textContent = rows.length;
+    document.getElementById("seStatHigh").textContent = rows.filter(x => ["HIGH", "CRITICAL"].includes(String(x.risk_level || "").toUpperCase())).length;
+    document.getElementById("seStatVerified").textContent = rows.filter(x => String(x.verification_status || "").toUpperCase() === "VERIFIED").length;
+    document.getElementById("seStatReview").textContent = rows.filter(x => ["PENDING", "UNDER_REVIEW", "IN_REVIEW"].includes(String(x.current_status || "").toUpperCase())).length;
+}
+
+function seSortInd(key) {
+    if (suspSortKey !== key) return '<span class="sort-indicator" aria-hidden="true">&#8597;</span>';
+    return `<span class="sort-indicator" aria-hidden="true">${suspSortDir === "asc" ? "&#8593;" : "&#8595;"}</span>`;
+}
+
+function renderSuspTable() {
+    const box = document.getElementById("suspTableBox");
+    const pager = document.getElementById("suspPagination");
+    document.getElementById("suspCount").textContent = `${cachedSusp.length} entit${cachedSusp.length === 1 ? "y" : "ies"}`;
+    updateSuspStats(cachedSusp);
+
+    if (!cachedSusp.length) {
+        box.innerHTML = FS.renderEmptyState({
+            title: "No suspicious entities found",
+            message: CAN_MANAGE ? "Try clearing your filters or add a new suspicious entity." : "No verified scam records matched your search.",
+        });
+        pager.hidden = true;
+        pager.innerHTML = "";
+        FS.refreshIcons();
+        return;
+    }
+
+    const sorted = FS.sortRows(cachedSusp, suspSortKey, suspSortDir);
+    const paged = FS.paginate(sorted, suspPage, SUSP_PAGE_SIZE);
+    suspPage = paged.page;
+
+    const th = (key, label) => {
+        const cls = suspSortKey === key ? `sortable sorted-${suspSortDir}` : "sortable";
+        return `<th class="${cls}" data-sort="${key}" tabindex="0" role="button" aria-label="Sort by ${label}">${label} ${seSortInd(key)}</th>`;
+    };
+
+    box.innerHTML = `
+        <table class="data-table">
+            <thead>
+                <tr>
+                    ${th("suspicious_id", "ID")}
+                    ${th("suspicious_type", "Type")}
+                    ${th("suspicious_value", "Identifier Value")}
+                    ${th("risk_level", "Risk Level")}
+                    ${th("verification_status", "Verification")}
+                    ${th("current_status", "Current Status")}
+                    <th>Request / Report</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${paged.items.map(item => `
+                    <tr>
+                        <td class="id-cell">#SE-${item.suspicious_id}</td>
+                        <td>${FS.escapeHtml(String(item.suspicious_type).replace(/_/g, " "))}</td>
+                        <td class="wrap-cell"><strong>${FS.escapeHtml(item.suspicious_value)}</strong></td>
+                        <td>${FS.statusPill(item.risk_level)}</td>
+                        <td>${FS.statusPill(item.verification_status)}</td>
+                        <td>${FS.statusPill(item.current_status)}</td>
+                        <td>VR #${item.request_id}${item.report_id ? ` &middot; Rpt #${item.report_id}` : ""}</td>
+                        <td>
+                            <div class="action-group">
+                                <button type="button" class="btn-icon" title="View details" aria-label="View details for entity ${item.suspicious_id}" onclick="viewSusp(${item.suspicious_id})"><i data-lucide="eye"></i></button>
+                                ${CAN_MANAGE ? `
+                                    <button type="button" class="btn-icon" title="Edit entity" aria-label="Edit entity ${item.suspicious_id}" onclick="openEditSusp(${item.suspicious_id})"><i data-lucide="pencil"></i></button>
+                                    <button type="button" class="btn-icon danger" title="Delete entity" aria-label="Delete entity ${item.suspicious_id}" onclick="deleteSusp(${item.suspicious_id})"><i data-lucide="trash-2"></i></button>
+                                ` : ""}
+                            </div>
+                        </td>
+                    </tr>`).join("")}
+            </tbody>
+        </table>`;
+
+    box.querySelectorAll("th.sortable").forEach((header) => {
+        const handler = () => {
+            const key = header.getAttribute("data-sort");
+            if (suspSortKey === key) suspSortDir = suspSortDir === "asc" ? "desc" : "asc";
+            else { suspSortKey = key; suspSortDir = "asc"; }
+            suspPage = 1;
+            renderSuspTable();
+        };
+        header.addEventListener("click", handler);
+        header.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handler(); }
+        });
+    });
+
+    pager.hidden = false;
+    FS.renderPagination(pager, {
+        page: paged.page,
+        pageSize: SUSP_PAGE_SIZE,
+        total: paged.total,
+        onPageChange: (next) => { suspPage = next; renderSuspTable(); },
+    });
+    FS.refreshIcons();
+}
 
 async function loadSuspicious() {
     const params = new URLSearchParams();
@@ -168,51 +308,13 @@ async function loadSuspicious() {
     try {
         const res = await FS.apiFetch(`/suspicious?${params.toString()}`);
         cachedSusp = res.records || [];
-        document.getElementById("suspCount").textContent = `${cachedSusp.length} entit${cachedSusp.length === 1 ? "y" : "ies"}`;
-        if (!cachedSusp.length) {
-            box.innerHTML = '<div class="empty-state">No suspicious entities found.</div>';
-            return;
-        }
-        box.innerHTML = `
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Type</th>
-                        <th>Identifier Value</th>
-                        <th>Risk Level</th>
-                        <th>Verification</th>
-                        <th>Current Status</th>
-                        <th>Request / Report</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${cachedSusp.map(item => `
-                        <tr>
-                            <td class="id-cell">#SE-${item.suspicious_id}</td>
-                            <td>${FS.escapeHtml(item.suspicious_type.replace(/_/g, " "))}</td>
-                            <td class="wrap-cell"><strong>${FS.escapeHtml(item.suspicious_value)}</strong></td>
-                            <td>${FS.statusPill(item.risk_level)}</td>
-                            <td>${FS.statusPill(item.verification_status)}</td>
-                            <td>${FS.statusPill(item.current_status)}</td>
-                            <td>VR #${item.request_id}${item.report_id ? ` · Rpt #${item.report_id}` : ""}</td>
-                            <td>
-                                <div class="action-group">
-                                    <button type="button" class="btn-icon" title="View details" onclick="viewSusp(${item.suspicious_id})"><i data-lucide="eye"></i></button>
-                                    ${CAN_MANAGE ? `
-                                        <button type="button" class="btn-icon" title="Edit" onclick="openEditSusp(${item.suspicious_id})"><i data-lucide="pencil"></i></button>
-                                        <button type="button" class="btn-icon danger" title="Delete" onclick="deleteSusp(${item.suspicious_id})"><i data-lucide="trash-2"></i></button>
-                                    ` : ""}
-                                </div>
-                            </td>
-                        </tr>`).join("")}
-                </tbody>
-            </table>`;
-        FS.refreshIcons();
+        suspPage = 1;
+        renderSuspTable();
     } catch (err) {
-        box.innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+        box.innerHTML = FS.renderErrorState({ message: err.message });
+        document.getElementById("suspPagination").hidden = true;
         FS.toast(err.message, "error");
+        FS.refreshIcons();
     }
 }
 
@@ -222,7 +324,7 @@ async function viewSusp(id) {
         document.getElementById("suspDetailBody").innerHTML = `
             <div class="detail-grid">
                 <div class="detail-item"><small>Entity ID</small><strong>#SE-${d.suspicious_id}</strong></div>
-                <div class="detail-item"><small>Type</small><strong>${FS.escapeHtml(d.suspicious_type.replace(/_/g, " "))}</strong></div>
+                <div class="detail-item"><small>Type</small><strong>${FS.escapeHtml(String(d.suspicious_type).replace(/_/g, " "))}</strong></div>
                 <div class="detail-item full"><small>Identifier Value</small><strong>${FS.escapeHtml(d.suspicious_value)}</strong></div>
                 <div class="detail-item"><small>Risk Level</small>${FS.statusPill(d.risk_level)}</div>
                 <div class="detail-item"><small>Verification Status</small>${FS.statusPill(d.verification_status)}</div>
@@ -254,8 +356,13 @@ function toggleLinkMode() {
     document.getElementById("suExistingReqFields").hidden = mode !== "existing";
 }
 
+function clearSuspErrors() {
+    ["suValue", "suReportId", "suRequestId"].forEach(id => FSValidate.clearFieldError(document.getElementById(id)));
+}
+
 function openCreateSusp() {
     document.getElementById("suspForm").reset();
+    clearSuspErrors();
     document.getElementById("editSuspId").value = "";
     document.getElementById("suspModalTitle").textContent = "Add Suspicious Entity";
     document.getElementById("linkSection").hidden = false;
@@ -268,6 +375,7 @@ function openCreateSusp() {
 function openEditSusp(id) {
     const item = cachedSusp.find(x => x.suspicious_id === id);
     if (!item) return;
+    clearSuspErrors();
     document.getElementById("editSuspId").value = item.suspicious_id;
     document.getElementById("suspModalTitle").textContent = `Edit Suspicious Entity #SE-${item.suspicious_id}`;
     document.getElementById("linkSection").hidden = true;
@@ -307,16 +415,30 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("suspTypeFilter").addEventListener("change", loadSuspicious);
     document.getElementById("suspRiskFilter").addEventListener("change", loadSuspicious);
     document.getElementById("suspStatusFilter")?.addEventListener("change", loadSuspicious);
+    document.getElementById("suspResetBtn").addEventListener("click", () => {
+        document.getElementById("suspSearch").value = "";
+        document.getElementById("suspTypeFilter").value = "";
+        document.getElementById("suspRiskFilter").value = "";
+        const st = document.getElementById("suspStatusFilter");
+        if (st) st.value = "";
+        loadSuspicious();
+    });
 
     if (CAN_MANAGE) {
         document.getElementById("addSuspBtn").addEventListener("click", openCreateSusp);
         document.getElementById("suLinkMode").addEventListener("change", toggleLinkMode);
         document.getElementById("suspForm").addEventListener("submit", async (e) => {
             e.preventDefault();
+            clearSuspErrors();
             const id = document.getElementById("editSuspId").value;
+            const valEl = document.getElementById("suValue");
+            if (!valEl.value.trim()) {
+                FSValidate.setFieldError(valEl, "Please enter the suspicious phone number, bank account, or website.");
+                return;
+            }
             const payload = {
                 suspicious_type: document.getElementById("suType").value,
-                suspicious_value: document.getElementById("suValue").value.trim(),
+                suspicious_value: valEl.value.trim(),
                 risk_level: document.getElementById("suRisk").value,
                 verification_status: document.getElementById("suVStatus").value,
                 current_status: document.getElementById("suCStatus").value,
@@ -324,17 +446,19 @@ document.addEventListener("DOMContentLoaded", () => {
             if (!id) {
                 const mode = document.getElementById("suLinkMode").value;
                 if (mode === "new") {
-                    const rpt = parseInt(document.getElementById("suReportId").value, 10);
-                    if (!rpt) { FS.toast("Please enter a valid Report ID.", "error"); return; }
+                    const rptEl = document.getElementById("suReportId");
+                    const rpt = parseInt(rptEl.value, 10);
+                    if (!rpt || rpt < 1) { FSValidate.setFieldError(rptEl, "Please enter a valid positive Report ID."); return; }
                     payload.report_id = rpt;
                 } else {
-                    const req = parseInt(document.getElementById("suRequestId").value, 10);
-                    if (!req) { FS.toast("Please select an unlinked Verification Request.", "error"); return; }
+                    const reqEl = document.getElementById("suRequestId");
+                    const req = parseInt(reqEl.value, 10);
+                    if (!req || req < 1) { FSValidate.setFieldError(reqEl, "Please select an unlinked Verification Request."); return; }
                     payload.request_id = req;
                 }
             }
             const btn = document.getElementById("saveSuspBtn");
-            btn.disabled = true;
+            FS.setButtonLoading(btn, true, id ? "Updating..." : "Saving...");
             try {
                 if (id) {
                     await FS.apiFetch(`/suspicious/${id}`, { method: "PUT", body: payload });
@@ -351,7 +475,7 @@ document.addEventListener("DOMContentLoaded", () => {
             } catch (err) {
                 FS.toast(err.message, "error");
             } finally {
-                btn.disabled = false;
+                FS.setButtonLoading(btn, false);
             }
         });
     }

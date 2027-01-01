@@ -6,6 +6,7 @@
     <title>{{ title or "Sign In | FraudShieldMY" }}</title>
     <link rel="stylesheet" href="{{ url_for('static', path='css/auth.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+    <script src="https://unpkg.com/lucide@latest"></script>
 </head>
 <body class="{{ accent_class or '' }}">
 
@@ -14,7 +15,7 @@
     <!-- LEFT BRANDING PANEL -->
     <section class="brand-panel">
         <div class="brand-logo">
-            <div class="shield-icon">🛡</div>
+            <div class="shield-icon" aria-hidden="true"><i data-lucide="shield-check" style="width:24px;height:24px;"></i></div>
             <span>FraudShield<strong>MY</strong></span>
         </div>
 
@@ -26,36 +27,36 @@
                 <span>Stay Secure.</span>
             </h1>
             <p>
-                A centralized Malaysian platform for verifying suspicious entities,
-                reviewing scam reports, and managing digital investigation evidence securely.
+                A unified Malaysian platform for reporting scams, verifying suspicious entities,
+                managing cases, preserving digital evidence, and tracking fraud alerts securely.
             </p>
             <div class="security-features">
                 <div class="feature">
-                    <span>✓</span>
+                    <span aria-hidden="true"><i data-lucide="key-round" style="width:14px;height:14px;"></i></span>
                     <div>
                         <h4>Argon2id Protection</h4>
                         <p>Passwords are securely hashed server-side and never exposed.</p>
                     </div>
                 </div>
                 <div class="feature">
-                    <span>✓</span>
+                    <span aria-hidden="true"><i data-lucide="shield-lock" style="width:14px;height:14px;"></i></span>
                     <div>
-                        <h4>Role-Based Access</h4>
-                        <p>Separate portals for public users, investigators, and administrators.</p>
+                        <h4>Role-Based Access Control</h4>
+                        <p>Dedicated portals for public users, investigators, and administrators.</p>
                     </div>
                 </div>
                 <div class="feature">
-                    <span>✓</span>
+                    <span aria-hidden="true"><i data-lucide="file-lock-2" style="width:14px;height:14px;"></i></span>
                     <div>
-                        <h4>Evidence Integrity</h4>
-                        <p>Controlled uploads and access-verified file retrieval.</p>
+                        <h4>Protected Sessions &amp; Recovery</h4>
+                        <p>Signed session cookies and single-use hashed password reset tokens.</p>
                     </div>
                 </div>
             </div>
         </div>
 
         <div class="brand-bottom">
-            FRAUDSHIELDMY © 2026
+            FRAUDSHIELDMY &copy; 2026
             <span>Universiti Teknikal Malaysia Melaka (UTeM)</span>
         </div>
     </section>
@@ -73,11 +74,11 @@
             </div>
 
             {% if error %}
-                <div class="alert alert-error">{{ error }}</div>
+                <div class="alert alert-error" role="alert">{{ error }}</div>
             {% endif %}
 
             {% if success %}
-                <div class="alert alert-success">{{ success }}</div>
+                <div class="alert alert-success" role="status">{{ success }}</div>
             {% endif %}
 
             <form action="{{ action_url or '/login' }}" method="POST">
@@ -98,7 +99,10 @@
                 </div>
 
                 <div class="form-group">
-                    <label for="password">Password</label>
+                    <div class="label-row">
+                        <label for="password">Password</label>
+                        <a href="/forgot-password" class="auth-forgot-link">Forgot password?</a>
+                    </div>
                     <div class="password-field-wrap">
                         <input
                             type="password"
@@ -115,7 +119,7 @@
 
                 <button type="submit" class="btn-login">
                     Sign In
-                    <span>→</span>
+                    <span aria-hidden="true">&rarr;</span>
                 </button>
             </form>
 
@@ -126,23 +130,25 @@
                 </p>
             </div>
 
-            <div class="portal-switch">
+            <div class="portal-switch" aria-label="Switch access portal">
                 <a href="/login">User Login</a>
                 <a href="/investigator/login">Investigator Login</a>
                 <a href="/admin/login">Admin Login</a>
             </div>
 
             <div class="security-notice">
-                <span>🔒</span>
+                <i data-lucide="lock" style="width:13px;height:13px;vertical-align:-2px;margin-right:4px;"></i>
                 Your session is protected with secure authentication controls.
             </div>
         </div>
 
-        <div class="login-footer">© 2026 FraudShieldMY. All rights reserved.</div>
+        <div class="login-footer">&copy; 2026 FraudShieldMY. All rights reserved.</div>
     </section>
 
 </div>
 
+<script src="/static/js/validation.js"></script>
 <script src="/static/js/auth.js"></script>
+<script>if (window.lucide) lucide.createIcons();</script>
 </body>
 </html>

@@ -6,16 +6,16 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 7px;
+    gap: 8px;
     padding: 10px 16px;
     border-radius: 8px;
     border: 1px solid transparent;
     font-family: inherit;
-    font-size: 12px;
+    font-size: 13.5px;
     font-weight: 600;
     cursor: pointer;
     text-decoration: none;
-    transition: 0.18s;
+    transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
     white-space: nowrap;
 }
 
@@ -77,9 +77,9 @@
 }
 
 .btn-sm {
-    padding: 6px 10px;
-    font-size: 11px;
-    border-radius: 6px;
+    padding: 7px 12px;
+    font-size: 12.5px;
+    border-radius: 7px;
 }
 
 .btn-icon {
@@ -125,11 +125,11 @@
 
 .app-form label {
     display: block;
-    font-size: 11px;
-    font-weight: 700;
-    color: #334155;
+    font-size: 13px;
+    font-weight: 600;
+    color: #1E293B;
     margin-bottom: 6px;
-    letter-spacing: 0.2px;
+    letter-spacing: 0.1px;
 }
 
 .app-form label .req {
@@ -146,19 +146,19 @@
 .app-form select,
 .app-form textarea {
     width: 100%;
-    padding: 10px 12px;
+    padding: 10px 13px;
     border: 1px solid #CBD5E1;
     border-radius: 8px;
     background: #FFFFFF;
     color: #0F172A;
     font-family: inherit;
-    font-size: 12.5px;
+    font-size: 14px;
     outline: none;
-    transition: 0.18s;
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 .app-form textarea {
-    min-height: 82px;
+    min-height: 92px;
     resize: vertical;
 }
 
@@ -166,13 +166,29 @@
 .app-form select:focus,
 .app-form textarea:focus {
     border-color: #2563EB;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.app-form .is-invalid,
+input.is-invalid,
+select.is-invalid,
+textarea.is-invalid {
+    border-color: #DC2626 !important;
+    box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12) !important;
+}
+
+.field-error {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: #B91C1C;
+    margin-top: 5px;
 }
 
 .app-form .help-text {
-    font-size: 10.5px;
+    font-size: 12px;
     color: #64748B;
-    margin-top: 4px;
+    margin-top: 5px;
 }
 
 .inline-check-row {
@@ -212,11 +228,17 @@
     display: flex;
     align-items: flex-start;
     gap: 10px;
-    padding: 12px 15px;
+    padding: 13px 16px;
     border-radius: 10px;
-    font-size: 12px;
+    font-size: 13.5px;
     margin-bottom: 18px;
     line-height: 1.5;
+}
+
+.info-banner.green {
+    background: #F0FDF4;
+    color: #166534;
+    border: 1px solid #BBF7D0;
 }
 
 .info-banner svg {
@@ -286,7 +308,8 @@
 }
 
 .modal-header h3 {
-    font-size: 15px;
+    font-size: 16.5px;
+    font-weight: 700;
     color: #0F172A;
 }
 
@@ -342,17 +365,17 @@
 
 .detail-item small {
     display: block;
-    font-size: 10px;
+    font-size: 11.5px;
     font-weight: 700;
     color: #64748B;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.4px;
     text-transform: uppercase;
     margin-bottom: 4px;
 }
 
 .detail-item strong,
 .detail-item span {
-    font-size: 12.5px;
+    font-size: 14px;
     color: #0F172A;
     word-break: break-word;
 }
@@ -366,21 +389,36 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    max-width: 380px;
+    max-width: 400px;
 }
 
 .toast {
     display: flex;
     align-items: flex-start;
-    gap: 10px;
+    justify-content: space-between;
+    gap: 12px;
     padding: 13px 16px;
     border-radius: 10px;
     background: #FFFFFF;
     border: 1px solid #E2E8F0;
     box-shadow: 0 12px 30px rgba(15, 23, 42, 0.14);
-    font-size: 12.5px;
+    font-size: 13.5px;
     color: #0F172A;
     animation: toastIn 0.2s ease-out;
+}
+
+.toast-close {
+    background: none;
+    border: none;
+    color: #64748B;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 2px;
+}
+
+.toast-close:hover {
+    color: #0F172A;
 }
 
 .toast.success {
@@ -404,13 +442,43 @@
     to { opacity: 1; transform: translateY(0); }
 }
 
-/* LOADING & EMPTY STATES */
+/* LOADING, EMPTY & ERROR STATES */
 .loading-state,
-.empty-state {
+.empty-state,
+.error-state {
     text-align: center;
     padding: 40px 20px;
     color: #64748B;
-    font-size: 13px;
+    font-size: 14px;
+}
+
+.empty-state h4,
+.error-state h4 {
+    font-size: 15px;
+    color: #1E293B;
+    margin: 8px 0 4px;
+}
+
+.error-state {
+    color: #991B1B;
+    background: #FEF2F2;
+    border: 1px solid #FECACA;
+    border-radius: 10px;
+}
+
+.btn-spinner {
+    width: 14px;
+    height: 14px;
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-top-color: #FFFFFF;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    display: inline-block;
+}
+
+.btn-secondary .btn-spinner {
+    border-color: rgba(15, 23, 42, 0.2);
+    border-top-color: #2563EB;
 }
 
 .spinner {

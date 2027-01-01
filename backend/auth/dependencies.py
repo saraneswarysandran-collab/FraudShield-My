@@ -1,4 +1,5 @@
 import secrets
+from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import quote
 
@@ -35,13 +36,21 @@ def get_session_user(request: Request) -> dict[str, Any] | None:
     if not user_id or role not in ALL_ROLES or not username:
         return None
 
+    account_type = "STAFF" if role in STAFF_ROLES else "USER"
+    login_at = request.session.get("login_at")
+    if login_at is not None:
+        from backend.services.password_reset_service import is_session_invalidated_by_reset
+        if is_session_invalidated_by_reset(account_type, int(user_id), float(login_at)):
+            request.session.clear()
+            return None
+
     return {
         "user_id": int(user_id),
         "username": username,
         "full_name": request.session.get("full_name") or username,
         "email": request.session.get("email") or "",
         "role": role,
-        "account_type": "STAFF" if role in STAFF_ROLES else "USER",
+        "account_type": account_type,
     }
 
 
@@ -62,6 +71,7 @@ def set_login_session(request: Request, account: dict[str, Any]) -> None:
     request.session["email"] = account.get("email", "")
     request.session["role"] = account["role"]
     request.session["account_type"] = "STAFF" if account["role"] in STAFF_ROLES else "USER"
+    request.session["login_at"] = datetime.now(timezone.utc).timestamp()
 
 
 def require_api_auth(request: Request) -> dict[str, Any]:

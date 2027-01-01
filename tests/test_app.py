@@ -544,9 +544,11 @@ class TestFraudShieldMY(unittest.TestCase):
             dash_path = "/admin/dashboard" if role == "ADMIN" else "/investigator/dashboard"
             dash = self.client.get(dash_path)
             self.assertEqual(dash.status_code, 200)
+            self.assertIn("/module2/reports", dash.text)
             self.assertIn("/module3/cases", dash.text)
             self.assertIn("/module5/analytics", dash.text)
-            self.assertIn("Pending Integration", dash.text)
+            self.assertNotIn("Pending Integration", dash.text)
+            self.assertIn("Demo", dash.text)
             self.assertIn("Main Page", dash.text)
 
             # Module 3 pages render with clear DEMO MODE banner
@@ -663,6 +665,208 @@ class TestFraudShieldMY(unittest.TestCase):
         )
         self.assertEqual(r.status_code, 400)
         self.assertNotIn("pydantic.dev", r.json()["detail"])
+
+
+class TestPhase2CPasswordReset(unittest.TestCase):
+
+    def setUp(self):
+        from backend.services.password_reset_service import reset_rate_limiter_state
+        reset_rate_limiter_state()
+        self.client = TestClient(app)
+
+    def tearDown(self):
+        from backend.services.password_reset_service import reset_rate_limiter_state
+        reset_rate_limiter_state()
+
+    def test_auth_pages_include_forgot_link_and_toggles(self):
+        login = self.client.get("/login")
+        self.assertEqual(login.status_code, 200)
+        self.assertIn("/forgot-password", login.text)
+        self.assertIn("data-toggle-password", login.text)
+
+        reg = self.client.get("/register")
+        self.assertEqual(reg.status_code, 200)
+        self.assertIn("data-password-strength", reg.text)
+        self.assertIn("data-toggle-password", reg.text)
+
+        forgot = self.client.get("/forgot-password")
+        self.assertEqual(forgot.status_code, 200)
+
+        _login_as(self.client, "USER", 77, "profile_u")
+        prof = self.client.get("/profile")
+        self.assertEqual(prof.status_code, 200)
+        self.assertIn("data-password-strength", prof.text)
+        self.assertIn("/forgot-password", prof.text)
+
+    def test_forgot_password_neutral_response_and_unconfigured_smtp(self):
+        from backend.services.password_reset_service import NEUTRAL_RESET_MESSAGE
+        with patch("backend.services.password_reset_service.is_smtp_configured", return_value=False):
+            r1 = self.client.post("/forgot-password", data={"email": "unknown@example.my"})
+            r2 = self.client.post("/forgot-password", data={"email": "known@example.my"})
+        self.assertEqual(r1.status_code, 200)
+        self.assertEqual(r2.status_code, 200)
+        self.assertIn(NEUTRAL_RESET_MESSAGE, r1.text)
+        self.assertIn(NEUTRAL_RESET_MESSAGE, r2.text)
+
+    def test_forgot_password_rate_limiting(self):
+        with patch("backend.services.password_reset_service.is_smtp_configured", return_value=False):
+            statuses = [
+                self.client.post("/forgot-password", data={"email": "ratelimit@example.my"}).status_code
+                for _ in range(4)
+            ]
+        self.assertEqual(statuses[:3], [200, 200, 200])
+        self.assertEqual(statuses[3], 429)
+
+    def test_reset_token_states_rejected(self):
+        from datetime import datetime, timedelta, timezone
+        from backend.services.password_reset_service import _evaluate_token_row
+
+        now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+        # Missing / invalid
+        ok, msg = _evaluate_token_row(None)
+        self.assertFalse(ok)
+        self.assertIn("invalid", msg.lower())
+
+        # Expired
+        ok, msg = _evaluate_token_row((1, "USER", 5, None, now_utc - timedelta(minutes=1), None, None))
+        self.assertFalse(ok)
+        self.assertIn("expired", msg.lower())
+
+        # Revoked
+        ok, msg = _evaluate_token_row((1, "USER", 5, None, now_utc + timedelta(minutes=10), None, now_utc))
+        self.assertFalse(ok)
+        self.assertIn("newer request", msg.lower())
+
+        # Previously used
+        ok, msg = _evaluate_token_row((1, "USER", 5, None, now_utc + timedelta(minutes=10), now_utc, None))
+        self.assertFalse(ok)
+        self.assertIn("already been used", msg.lower())
+
+        # Valid
+        ok, msg = _evaluate_token_row((1, "USER", 5, None, now_utc + timedelta(minutes=10), None, None))
+        self.assertTrue(ok)
+        self.assertIsNone(msg)
+
+    def test_reset_password_validation_weak_and_mismatch(self):
+        raw_tok = "a" * 32
+        with patch("backend.routers.auth.validate_reset_token", return_value=(True, None)):
+            # Weak password (no number)
+            r_weak = self.client.post(
+                "/reset-password",
+                data={"token": raw_tok, "password": "OnlyLettersPassword", "confirm_password": "OnlyLettersPassword"},
+            )
+            self.assertEqual(r_weak.status_code, 400)
+            self.assertIn("letter and one number", r_weak.text.lower())
+
+            # Mismatch
+            r_mismatch = self.client.post(
+                "/reset-password",
+                data={"token": raw_tok, "password": "StrongPass123", "confirm_password": "DifferentPass123"},
+            )
+            self.assertEqual(r_mismatch.status_code, 400)
+            self.assertIn("do not match", r_mismatch.text.lower())
+
+    def test_reset_password_route_rejects_invalid_and_redirects_on_valid(self):
+        r_bad = self.client.get("/reset-password?token=short")
+        self.assertEqual(r_bad.status_code, 400)
+        self.assertIn("invalid", r_bad.text.lower())
+
+        raw_tok = "x" * 40
+        with patch("backend.routers.auth.consume_reset_token_and_update_password", return_value=(True, "Reset OK.")):
+            r_ok = self.client.post(
+                "/reset-password",
+                data={"token": raw_tok, "password": "NewStrongPass99", "confirm_password": "NewStrongPass99"},
+                follow_redirects=False,
+            )
+        self.assertEqual(r_ok.status_code, 303)
+        self.assertEqual(r_ok.headers["location"], "/login?reset=1")
+
+    def test_request_reset_preserves_session_but_completed_reset_invalidates(self):
+        from datetime import datetime, timedelta, timezone
+        from backend.services.password_reset_service import _record_session_invalidation
+
+        # User logs in
+        _login_as(self.client, "USER", 42, "sess_user")
+        self.assertEqual(self.client.get("/user/dashboard").status_code, 200)
+
+        # Requesting a password reset must NOT invalidate the active session
+        with patch("backend.services.password_reset_service.is_smtp_configured", return_value=False):
+            r = self.client.post("/forgot-password", data={"email": "sess_user@example.my"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.client.get("/user/dashboard").status_code, 200)
+
+        # Completing a password reset MUST invalidate sessions created before reset timestamp
+        future_epoch = (datetime.now(timezone.utc) + timedelta(seconds=5)).timestamp()
+        _record_session_invalidation("USER", 42, future_epoch)
+        after = self.client.get("/user/dashboard", follow_redirects=False)
+        self.assertEqual(after.status_code, 303)
+        self.assertIn("/login", after.headers["location"])
+
+    def test_hash_token_never_stores_plaintext(self):
+        from backend.services.password_reset_service import generate_raw_token, hash_token
+        raw = generate_raw_token()
+        digest = hash_token(raw)
+        self.assertNotEqual(raw, digest)
+        self.assertEqual(len(digest), 64)
+        self.assertEqual(digest, hash_token(raw))
+
+
+class TestPhase2EModules235(unittest.TestCase):
+
+    def setUp(self):
+        self.client = TestClient(app)
+
+    def test_module2_pages_and_rbac(self):
+        _login_as(self.client, "USER", 77, "m2_user")
+        r = self.client.get("/module2/reports")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("m2Pagination", r.text)
+        self.assertIn("Privacy Note", r.text)
+        self.assertEqual(self.client.get("/module2/categories").status_code, 403)
+
+        _login_as(self.client, "ADMIN", 1, "m2_admin")
+        rc = self.client.get("/module2/categories")
+        self.assertEqual(rc.status_code, 200)
+        self.assertIn("catPagination", rc.text)
+
+    def test_module3_new_case_uses_integer_report_id(self):
+        _login_as(self.client, "INVESTIGATOR", 3, "m3_inv")
+        r = self.client.get("/module3/cases/new")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('type="number" id="m3ReportId"', r.text)
+        self.assertIn('id="m3ReportSelect"', r.text)
+        self.assertIn("parseInt(rptEl.value, 10)", r.text)
+        self.assertIn("parseInt(invEl.value, 10)", r.text)
+
+        # String ReportID still properly rejected with 422 by backend Pydantic
+        bad = self.client.post(
+            "/module3/api/cases",
+            json={"ReportID": "FR004", "InvestigatorID": 1, "caseTitle": "Bad Case"},
+        )
+        self.assertEqual(bad.status_code, 422)
+
+    def test_module3_and_module5_unavailable_banners(self):
+        _login_as(self.client, "ADMIN", 1, "m35_admin")
+        with patch("backend.routers.module3.get_cases_payload", side_effect=HTTPException(status_code=503, detail="SQL Server offline")):
+            rc = self.client.get("/module3/cases")
+            self.assertEqual(rc.status_code, 200)
+            self.assertIn("SQL Server Database Unavailable", rc.text)
+
+        with patch("backend.routers.module5.get_notifications_payload", side_effect=HTTPException(status_code=503, detail="PostgreSQL offline")):
+            rn = self.client.get("/module5/notifications")
+            self.assertEqual(rn.status_code, 200)
+            self.assertIn("PostgreSQL Database Unavailable", rn.text)
+
+    def test_module5_admin_only_crud_visibility_and_rbac(self):
+        _login_as(self.client, "INVESTIGATOR", 3, "m5_inv")
+        self.assertEqual(
+            self.client.post("/module5/api/notification-records", json={"reportid": 1, "notif_type": "T", "message": "M"}).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post("/module3/api/investigators", json={"investigatorName": "A", "email": "a@example.my", "position": "Inv"}).status_code,
+            403,
+        )
 
 
 if __name__ == "__main__":

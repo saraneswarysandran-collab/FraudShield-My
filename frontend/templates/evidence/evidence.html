@@ -1,32 +1,60 @@
 {% extends "base_app.html" %}
-{% block breadcrumb %}Evidence Management{% endblock %}
+{% block breadcrumb %}Module 4 / Evidence Records{% endblock %}
 {% block page_title %}Evidence Management{% endblock %}
-{% block page_subtitle %}Module 4: Securely record, upload, validate, filter, and download fraud evidence files.{% endblock %}
+{% block page_subtitle %}Securely record, upload, validate, search, filter, and download fraud evidence files in Oracle.{% endblock %}
 
 {% block content %}
+<section class="stats-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));" aria-label="Evidence summary">
+    <div class="stat-card">
+        <div class="stat-top"><span>Total Evidence Records</span><div class="stat-icon blue"><i data-lucide="paperclip"></i></div></div>
+        <h2 id="evStatTotal">&mdash;</h2>
+        <p class="stat-note">Matching records shown</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>With Attached File</span><div class="stat-icon" style="background:#DCFCE7;color:#15803D;"><i data-lucide="file-check-2"></i></div></div>
+        <h2 id="evStatFiles">&mdash;</h2>
+        <p class="stat-note">Protected downloads ready</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Categories Used</span><div class="stat-icon violet"><i data-lucide="layers"></i></div></div>
+        <h2 id="evStatTypes">&mdash;</h2>
+        <p class="stat-note">Distinct evidence types</p>
+    </div>
+</section>
+
 <div class="info-banner blue">
     <i data-lucide="shield"></i>
-    <span>Evidence files are stored privately outside the public web folder with UUID filenames, extension and signature validation, and role-protected downloads. <code>REPORT_ID</code> references Adlina's MySQL <code>FRAUD_REPORT</code> table logically (no cross-DB foreign key).</span>
+    <span>Evidence files are stored privately outside the public web folder with UUID filenames, file-type and signature checks, and authorised download protection. <code>REPORT_ID</code> references Adlina&rsquo;s MySQL <code>FRAUD_REPORT</code> table logically (no cross-database foreign key).</span>
 </div>
 
 <section class="panel">
     <div class="toolbar">
         <div class="toolbar-filters">
-            <input type="search" id="evSearch" placeholder="Search evidence name, description...">
+            <label for="evSearch" class="sr-only">Search evidence</label>
+            <input type="search" id="evSearch" placeholder="Search evidence name or description...">
+            <label for="evTypeFilter" class="sr-only">Filter by evidence type</label>
             <select id="evTypeFilter">
                 <option value="">All Evidence Types</option>
             </select>
-            <input type="number" id="evReportFilter" min="1" placeholder="Filter Report ID" style="width:140px;">
+            <label for="evReportFilter" class="sr-only">Filter by report ID</label>
+            <input type="number" id="evReportFilter" min="1" placeholder="Report ID" style="width:130px;">
+            <button type="button" class="btn btn-secondary btn-sm" id="evResetBtn">Clear</button>
             <span class="record-count" id="evCount">0 records</span>
         </div>
-        <button class="btn btn-primary" type="button" id="addEvBtn">
-            <i data-lucide="upload"></i> Add Evidence
-        </button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a href="/manage/evidence-types" class="btn btn-secondary">
+                <i data-lucide="layers"></i> Evidence Types
+            </a>
+            <button class="btn btn-primary" type="button" id="addEvBtn">
+                <i data-lucide="upload"></i> Add Evidence
+            </button>
+        </div>
     </div>
 
     <div class="table-wrapper" id="evTableBox">
         <div class="loading-state"><div class="spinner"></div>Loading evidence records...</div>
     </div>
+    <div class="table-footer" id="evPagination" hidden></div>
 </section>
 
 <!-- CREATE / EDIT MODAL -->
@@ -34,9 +62,9 @@
     <div class="modal-dialog">
         <div class="modal-header">
             <h3 id="evModalTitle">Add Evidence Record</h3>
-            <button type="button" class="modal-close" data-close-modal="evModal">&times;</button>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="evModal">&times;</button>
         </div>
-        <form id="evForm" class="app-form" enctype="multipart/form-data">
+        <form id="evForm" class="app-form" enctype="multipart/form-data" novalidate>
             <div class="modal-body">
                 <input type="hidden" id="editEvId">
                 <div class="field">
@@ -51,26 +79,26 @@
                         </select>
                     </div>
                     <div class="field">
-                        <label for="evDate">Evidence Date</label>
+                        <label for="evDate">Evidence Date (optional)</label>
                         <input type="date" id="evDate">
                     </div>
                 </div>
                 <div class="field">
                     <label for="evReportId">Report ID (Logical MySQL FRAUD_REPORT) <span class="req">*</span></label>
                     <div class="inline-check-row">
-                        <input type="number" id="evReportId" min="1" required placeholder="e.g. 101">
+                        <input type="number" id="evReportId" min="1" required placeholder="e.g. 1">
                         <button type="button" class="btn btn-secondary" onclick="FS.checkReportId('evReportId','evReportCheck')">Verify ID</button>
                     </div>
                     <div id="evReportCheck" class="report-check-msg" hidden></div>
                 </div>
                 <div class="field">
-                    <label for="evDesc">Description</label>
-                    <textarea id="evDesc" maxlength="1000" placeholder="Summarize how this evidence supports the fraud report..."></textarea>
+                    <label for="evDesc">Description (optional)</label>
+                    <textarea id="evDesc" maxlength="1000" placeholder="Summarise how this evidence supports the fraud report..."></textarea>
                 </div>
                 <div class="field">
                     <label for="evFile">Attachment File (optional, max 10 MB)</label>
                     <input type="file" id="evFile" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.csv,.doc,.docx,.xls,.xlsx,.mp3,.wav,.mp4">
-                    <span class="help-text" id="evFileHelp">Allowed: PDF, images (PNG/JPG/WEBP/GIF), Office docs, TXT/CSV, MP3/WAV/MP4.</span>
+                    <span class="help-text" id="evFileHelp">Allowed: PDF, images (PNG/JPG/WEBP/GIF), Office docs, TXT/CSV, MP3/WAV/MP4 (max 10 MB).</span>
                 </div>
             </div>
             <div class="modal-footer">
@@ -86,7 +114,7 @@
     <div class="modal-dialog">
         <div class="modal-header">
             <h3>Evidence Details</h3>
-            <button type="button" class="modal-close" data-close-modal="evDetailModal">&times;</button>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="evDetailModal">&times;</button>
         </div>
         <div class="modal-body" id="evDetailBody"></div>
         <div class="modal-footer">
@@ -97,9 +125,115 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/validation.js"></script>
 <script>
+const EV_PAGE_SIZE = 10;
+const ALLOWED_EV_EXTS = [".pdf", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".txt", ".csv", ".doc", ".docx", ".xls", ".xlsx", ".mp3", ".wav", ".mp4"];
+const MAX_EV_BYTES = 10 * 1024 * 1024;
+
 let cachedEvidence = [];
 let evidenceTypes = [];
+let evPage = 1;
+let evSortKey = "evidence_id";
+let evSortDir = "desc";
+
+function updateEvStats(rows) {
+    document.getElementById("evStatTotal").textContent = rows.length;
+    document.getElementById("evStatFiles").textContent = rows.filter(e => e.has_file).length;
+    document.getElementById("evStatTypes").textContent = new Set(rows.map(e => e.evidence_type_id)).size;
+}
+
+function evSortInd(key) {
+    if (evSortKey !== key) return '<span class="sort-indicator" aria-hidden="true">&#8597;</span>';
+    return `<span class="sort-indicator" aria-hidden="true">${evSortDir === "asc" ? "&#8593;" : "&#8595;"}</span>`;
+}
+
+function renderEvidenceTable() {
+    const box = document.getElementById("evTableBox");
+    const pager = document.getElementById("evPagination");
+    document.getElementById("evCount").textContent = `${cachedEvidence.length} record${cachedEvidence.length === 1 ? "" : "s"}`;
+    updateEvStats(cachedEvidence);
+
+    if (!cachedEvidence.length) {
+        box.innerHTML = FS.renderEmptyState({
+            title: "No evidence records found",
+            message: "Try clearing your search filters or upload a new evidence record.",
+        });
+        pager.hidden = true;
+        pager.innerHTML = "";
+        FS.refreshIcons();
+        return;
+    }
+
+    const sorted = FS.sortRows(cachedEvidence, evSortKey, evSortDir);
+    const paged = FS.paginate(sorted, evPage, EV_PAGE_SIZE);
+    evPage = paged.page;
+
+    const th = (key, label) => {
+        const cls = evSortKey === key ? `sortable sorted-${evSortDir}` : "sortable";
+        return `<th class="${cls}" data-sort="${key}" tabindex="0" role="button" aria-label="Sort by ${label}">${label} ${evSortInd(key)}</th>`;
+    };
+
+    box.innerHTML = `
+        <table class="data-table">
+            <thead>
+                <tr>
+                    ${th("evidence_id", "ID")}
+                    ${th("evidence_name", "Evidence Name")}
+                    ${th("type_name", "Type")}
+                    ${th("report_id", "Report ID")}
+                    ${th("evidence_date", "Date")}
+                    <th>Attachment</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${paged.items.map(e => `
+                    <tr>
+                        <td class="id-cell">#EV-${e.evidence_id}</td>
+                        <td class="wrap-cell"><strong>${FS.escapeHtml(e.evidence_name)}</strong></td>
+                        <td><span class="pill pill-teal">${FS.escapeHtml(e.type_name || `Type #${e.evidence_type_id}`)}</span></td>
+                        <td>#${FS.escapeHtml(e.report_id)}</td>
+                        <td>${FS.formatDate(e.evidence_date)}</td>
+                        <td>
+                            ${e.has_file
+                                ? `<a href="${FS.escapeHtml(e.download_url)}" class="btn btn-secondary btn-sm"><i data-lucide="download"></i> Download</a>`
+                                : `<span class="pill pill-slate">NO FILE</span>`}
+                        </td>
+                        <td>
+                            <div class="action-group">
+                                <button type="button" class="btn-icon" title="View details" aria-label="View details for evidence ${e.evidence_id}" onclick="viewEv(${e.evidence_id})"><i data-lucide="eye"></i></button>
+                                <button type="button" class="btn-icon" title="Edit / Replace file" aria-label="Edit evidence ${e.evidence_id}" onclick="openEditEv(${e.evidence_id})"><i data-lucide="pencil"></i></button>
+                                <button type="button" class="btn-icon danger" title="Delete evidence" aria-label="Delete evidence ${e.evidence_id}" onclick="deleteEv(${e.evidence_id})"><i data-lucide="trash-2"></i></button>
+                            </div>
+                        </td>
+                    </tr>`).join("")}
+            </tbody>
+        </table>`;
+
+    box.querySelectorAll("th.sortable").forEach((header) => {
+        const handler = () => {
+            const key = header.getAttribute("data-sort");
+            if (evSortKey === key) evSortDir = evSortDir === "asc" ? "desc" : "asc";
+            else { evSortKey = key; evSortDir = "asc"; }
+            evPage = 1;
+            renderEvidenceTable();
+        };
+        header.addEventListener("click", handler);
+        header.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handler(); }
+        });
+    });
+
+    pager.hidden = false;
+    FS.renderPagination(pager, {
+        page: paged.page,
+        pageSize: EV_PAGE_SIZE,
+        total: paged.total,
+        onPageChange: (next) => { evPage = next; renderEvidenceTable(); },
+    });
+    FS.refreshIcons();
+}
 
 async function loadEvidenceTypes() {
     try {
@@ -129,51 +263,13 @@ async function loadEvidence() {
     try {
         const res = await FS.apiFetch(`/evidence?${params.toString()}`);
         cachedEvidence = res.records || [];
-        document.getElementById("evCount").textContent = `${cachedEvidence.length} record(s)`;
-        if (!cachedEvidence.length) {
-            box.innerHTML = '<div class="empty-state">No evidence records found.</div>';
-            return;
-        }
-        box.innerHTML = `
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Evidence Name</th>
-                        <th>Type</th>
-                        <th>Report ID</th>
-                        <th>Date</th>
-                        <th>Attachment</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${cachedEvidence.map(e => `
-                        <tr>
-                            <td class="id-cell">#EV-${e.evidence_id}</td>
-                            <td class="wrap-cell"><strong>${FS.escapeHtml(e.evidence_name)}</strong></td>
-                            <td><span class="pill pill-teal">${FS.escapeHtml(e.type_name || `Type #${e.evidence_type_id}`)}</span></td>
-                            <td>#${FS.escapeHtml(e.report_id)}</td>
-                            <td>${FS.formatDate(e.evidence_date)}</td>
-                            <td>
-                                ${e.has_file
-                                    ? `<a href="${FS.escapeHtml(e.download_url)}" class="btn btn-secondary btn-sm"><i data-lucide="download"></i> Download</a>`
-                                    : `<span class="pill pill-slate">NO FILE</span>`}
-                            </td>
-                            <td>
-                                <div class="action-group">
-                                    <button type="button" class="btn-icon" title="View details" onclick="viewEv(${e.evidence_id})"><i data-lucide="eye"></i></button>
-                                    <button type="button" class="btn-icon" title="Edit / Replace file" onclick="openEditEv(${e.evidence_id})"><i data-lucide="pencil"></i></button>
-                                    <button type="button" class="btn-icon danger" title="Delete" onclick="deleteEv(${e.evidence_id})"><i data-lucide="trash-2"></i></button>
-                                </div>
-                            </td>
-                        </tr>`).join("")}
-                </tbody>
-            </table>`;
-        FS.refreshIcons();
+        evPage = 1;
+        renderEvidenceTable();
     } catch (err) {
-        box.innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+        box.innerHTML = FS.renderErrorState({ message: err.message });
+        document.getElementById("evPagination").hidden = true;
         FS.toast(err.message, "error");
+        FS.refreshIcons();
     }
 }
 
@@ -187,7 +283,7 @@ async function viewEv(id) {
                 <div class="detail-item full"><small>Evidence Name</small><strong>${FS.escapeHtml(e.evidence_name)}</strong></div>
                 <div class="detail-item"><small>Report ID (MySQL)</small><strong>#${FS.escapeHtml(e.report_id)}</strong></div>
                 <div class="detail-item"><small>Evidence Date</small><strong>${FS.formatDate(e.evidence_date)}</strong></div>
-                <div class="detail-item full"><small>Description</small><span>${FS.escapeHtml(e.evidence_description || "—")}</span></div>
+                <div class="detail-item full"><small>Description</small><span>${FS.escapeHtml(e.evidence_description || "No description provided.")}</span></div>
                 <div class="detail-item full">
                     <small>Attachment</small>
                     ${e.has_file
@@ -202,18 +298,24 @@ async function viewEv(id) {
     }
 }
 
+function clearEvErrors() {
+    ["evName", "evType", "evReportId", "evFile"].forEach(id => FSValidate.clearFieldError(document.getElementById(id)));
+}
+
 function openCreateEv() {
     document.getElementById("evForm").reset();
+    clearEvErrors();
     document.getElementById("editEvId").value = "";
     document.getElementById("evModalTitle").textContent = "Add Evidence Record";
     document.getElementById("evReportCheck").hidden = true;
-    document.getElementById("evFileHelp").textContent = "Allowed: PDF, images (PNG/JPG/WEBP/GIF), Office docs, TXT/CSV, MP3/WAV/MP4.";
+    document.getElementById("evFileHelp").textContent = "Allowed: PDF, images (PNG/JPG/WEBP/GIF), Office docs, TXT/CSV, MP3/WAV/MP4 (max 10 MB).";
     FS.openModal("evModal");
 }
 
 function openEditEv(id) {
     const e = cachedEvidence.find(x => x.evidence_id === id);
     if (!e) return;
+    clearEvErrors();
     document.getElementById("editEvId").value = e.evidence_id;
     document.getElementById("evModalTitle").textContent = `Edit Evidence #EV-${e.evidence_id}`;
     document.getElementById("evName").value = e.evidence_name || "";
@@ -225,7 +327,7 @@ function openEditEv(id) {
     document.getElementById("evReportCheck").hidden = true;
     document.getElementById("evFileHelp").textContent = e.has_file
         ? "Selecting a new file will securely replace the existing attachment."
-        : "No attachment yet. Select a file to upload.";
+        : "No attachment yet. Select a file to upload (max 10 MB).";
     FS.openModal("evModal");
 }
 
@@ -255,6 +357,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     loadEvidence();
     document.getElementById("addEvBtn").addEventListener("click", openCreateEv);
     document.getElementById("evTypeFilter").addEventListener("change", loadEvidence);
+    document.getElementById("evResetBtn").addEventListener("click", () => {
+        document.getElementById("evSearch").value = "";
+        document.getElementById("evTypeFilter").value = "";
+        document.getElementById("evReportFilter").value = "";
+        loadEvidence();
+    });
     document.getElementById("evReportFilter").addEventListener("input", () => {
         clearTimeout(evTimer);
         evTimer = setTimeout(loadEvidence, 300);
@@ -266,18 +374,32 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     document.getElementById("evForm").addEventListener("submit", async (e) => {
         e.preventDefault();
+        clearEvErrors();
+        const nameEl = document.getElementById("evName");
+        const typeEl = document.getElementById("evType");
+        const rptEl = document.getElementById("evReportId");
+        const fileEl = document.getElementById("evFile");
+        const file = fileEl.files[0];
+
+        if (!nameEl.value.trim()) { FSValidate.setFieldError(nameEl, "Please enter a name for this evidence."); return; }
+        if (!typeEl.value) { FSValidate.setFieldError(typeEl, "Please select an evidence category."); return; }
+        const rptId = parseInt(rptEl.value, 10);
+        if (!rptId || rptId < 1) { FSValidate.setFieldError(rptEl, "Please enter a valid positive Report ID."); return; }
+        if (file) {
+            const check = FSValidate.validateFile(file, ALLOWED_EV_EXTS, MAX_EV_BYTES);
+            if (!check.valid) { FSValidate.setFieldError(fileEl, check.message); return; }
+        }
+
         const id = document.getElementById("editEvId").value;
-        const fileInput = document.getElementById("evFile");
-        const file = fileInput.files[0];
         const btn = document.getElementById("saveEvBtn");
-        btn.disabled = true;
+        FS.setButtonLoading(btn, true, id ? "Updating..." : "Uploading...");
 
         try {
             if (!id) {
                 const fd = new FormData();
-                fd.append("evidence_name", document.getElementById("evName").value.trim());
-                fd.append("evidence_type_id", document.getElementById("evType").value);
-                fd.append("report_id", document.getElementById("evReportId").value);
+                fd.append("evidence_name", nameEl.value.trim());
+                fd.append("evidence_type_id", typeEl.value);
+                fd.append("report_id", String(rptId));
                 const desc = document.getElementById("evDesc").value.trim();
                 const dt = document.getElementById("evDate").value;
                 if (desc) fd.append("evidence_description", desc);
@@ -291,9 +413,9 @@ document.addEventListener("DOMContentLoaded", async () => {
                 }
             } else {
                 const payload = {
-                    evidence_name: document.getElementById("evName").value.trim(),
-                    evidence_type_id: parseInt(document.getElementById("evType").value, 10),
-                    report_id: parseInt(document.getElementById("evReportId").value, 10),
+                    evidence_name: nameEl.value.trim(),
+                    evidence_type_id: parseInt(typeEl.value, 10),
+                    report_id: rptId,
                     evidence_description: document.getElementById("evDesc").value.trim() || null,
                     evidence_date: document.getElementById("evDate").value || null,
                 };
@@ -310,7 +432,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         } catch (err) {
             FS.toast(err.message, "error");
         } finally {
-            btn.disabled = false;
+            FS.setButtonLoading(btn, false);
         }
     });
 });

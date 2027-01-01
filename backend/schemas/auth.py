@@ -171,3 +171,25 @@ class PasswordChangeRequest(BaseModel):
         if "new_password" in info.data and v != info.data["new_password"]:
             raise ValueError("New passwords do not match.")
         return v
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str = Field(..., min_length=20, max_length=200)
+    password: str = Field(..., min_length=8, max_length=128)
+    confirm_password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("password")
+    @classmethod
+    def check_reset_password(cls, v: str) -> str:
+        return validate_password_strength(v)
+
+    @field_validator("confirm_password")
+    @classmethod
+    def check_reset_confirm(cls, v: str, info) -> str:
+        if "password" in info.data and v != info.data["password"]:
+            raise ValueError("Passwords do not match.")
+        return v

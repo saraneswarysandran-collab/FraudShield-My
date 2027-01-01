@@ -1,7 +1,7 @@
 {% extends "base_app.html" %}
 {% block breadcrumb %}Module 3 / Case Details{% endblock %}
-{% block page_title %}Case Details (Module 3){% endblock %}
-{% block page_subtitle %}View case information, assigned investigator, and current status &middot; Syu{% endblock %}
+{% block page_title %}Case Details{% endblock %}
+{% block page_subtitle %}View, update, reassign, or track progress for a fraud investigation case in SQL Server.{% endblock %}
 
 {% block content %}
 {% if data_source == "demo" %}
@@ -15,15 +15,35 @@
     </div>
     <span class="demo-badge">Demo Data</span>
 </div>
+{% elif data_source == "unavailable" %}
+<div class="info-banner red" role="alert">
+    <i data-lucide="alert-triangle"></i>
+    <div>
+        <strong>SQL Server Database Unavailable.</strong>
+        {{ mode_note or "Unable to load case details from SQL Server right now." }}
+    </div>
+</div>
 {% endif %}
 
-<div style="margin-bottom:16px;display:flex;gap:10px;">
-    <a href="/module3/cases" class="btn btn-secondary btn-sm">
-        <i data-lucide="arrow-left"></i> Back to Cases
-    </a>
-    <a href="/module3/investigation-progress" class="btn btn-primary btn-sm">
-        <i data-lucide="clipboard-list"></i> View Investigation Progress
-    </a>
+<div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <a href="/module3/cases" class="btn btn-secondary btn-sm">
+            <i data-lucide="arrow-left"></i> Back to Cases
+        </a>
+        <a href="/module3/investigation-progress" class="btn btn-secondary btn-sm">
+            <i data-lucide="clipboard-list"></i> Progress Logs
+        </a>
+    </div>
+    {% if case %}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary btn-sm" id="openEditCaseBtn">
+            <i data-lucide="pencil"></i> Edit Case
+        </button>
+        <button type="button" class="btn btn-danger btn-sm" id="deleteCaseBtn">
+            <i data-lucide="trash-2"></i> Delete Case
+        </button>
+    </div>
+    {% endif %}
 </div>
 
 {% if case %}
@@ -40,12 +60,11 @@
         </div>
 
         <div class="detail-grid">
-            <div class="detail-item"><small>Case ID</small><strong>{{ case.CASE_ID | default('Not available', true) }}</strong></div>
-            <div class="detail-item"><small>Related Report ID</small><strong>{{ case.REPORT_ID | default('Not available', true) }}</strong></div>
+            <div class="detail-item"><small>Case ID</small><strong>#{{ case.CASE_ID | default('Not available', true) }}</strong></div>
+            <div class="detail-item"><small>Related Report ID</small><strong>#{{ case.REPORT_ID | default('Not available', true) }}</strong></div>
             <div class="detail-item full"><small>Case Title</small><strong>{{ case.CASE_TITLE | default('Not available', true) }}</strong></div>
             <div class="detail-item"><small>Date Opened</small><strong>{{ case.DATE_OPENED | default('Not available', true) }}</strong></div>
-            <div class="detail-item"><small>Case Priority</small><strong>{{ case.PRIORITY | default('Normal', true) }}</strong></div>
-            <div class="detail-item"><small>Last Updated</small><strong>{{ case.LAST_UPDATED | default('Not available', true) }}</strong></div>
+            <div class="detail-item"><small>End Date</small><strong>{{ case.investigationEndDate | default('Ongoing', true) }}</strong></div>
             <div class="detail-item full"><small>Description</small><span>{{ case.DESCRIPTION | default('No case description provided.', true) }}</span></div>
         </div>
     </section>
@@ -54,8 +73,8 @@
         <section class="panel">
             <div class="panel-header">
                 <div>
-                    <h3>Investigator Information</h3>
-                    <p>Assigned officer details</p>
+                    <h3>Assigned Investigator</h3>
+                    <p>Officer responsible for this case</p>
                 </div>
                 <i data-lucide="user-round"></i>
             </div>
@@ -63,24 +82,20 @@
                 <div class="detail-item"><small>Investigator Name</small><strong>{{ case.INVESTIGATOR | default('Not assigned', true) }}</strong></div>
                 <div class="detail-item"><small>Investigator ID</small><strong>{{ case.INVESTIGATOR_ID | default('Not available', true) }}</strong></div>
                 <div class="detail-item"><small>Department</small><strong>{{ case.DEPARTMENT | default('Not available', true) }}</strong></div>
-                <div class="detail-item"><small>Assignment Date</small><strong>{{ case.ASSIGNMENT_DATE | default('Not assigned', true) }}</strong></div>
+                <div class="detail-item"><small>Assignment Date</small><strong>{{ case.ASSIGNMENT_DATE | default(case.DATE_OPENED or 'Not assigned', true) }}</strong></div>
             </div>
         </section>
 
         <section class="panel">
             <div class="panel-header">
                 <div>
-                    <h3>Investigation Progress</h3>
-                    <p>Latest recorded status update</p>
+                    <h3>Quick Status Update</h3>
+                    <p>Change the current status of this case</p>
                 </div>
                 <i data-lucide="clipboard-check"></i>
             </div>
-            <div class="detail-grid" style="margin-bottom:14px;">
-                <div class="detail-item"><small>Current Progress</small><strong id="m3ProgressVal">{{ case.PROGRESS | default('Not started', true) }}</strong></div>
-                <div class="detail-item full"><small>Latest Update</small><span id="m3LatestUpdate">{{ case.LATEST_UPDATE | default('No updates available.', true) }}</span></div>
-            </div>
             <form id="m3StatusForm" class="app-form">
-                <label for="m3StatusSelect">Update Case Status {% if data_source == "demo" %}(Demo In-Memory){% endif %}</label>
+                <label for="m3StatusSelect">Case Status {% if data_source == "demo" %}(Demo In-Memory){% endif %}</label>
                 <div class="inline-check-row">
                     <select id="m3StatusSelect">
                         <option value="Open" {% if case.STATUS == "Open" %}selected{% endif %}>Open</option>
@@ -93,10 +108,68 @@
         </section>
     </div>
 </div>
+
+<!-- EDIT CASE MODAL -->
+<div class="modal-backdrop" id="editCaseModal">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3>Edit Case #{{ case.CASE_ID }}</h3>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="editCaseModal">&times;</button>
+        </div>
+        <form id="editCaseForm" class="app-form" novalidate>
+            <div class="modal-body">
+                <div class="form-row">
+                    <div class="field">
+                        <label for="ecReportId">Report ID <span class="req">*</span></label>
+                        <input type="number" id="ecReportId" min="1" step="1" required value="{{ case.REPORT_ID | default('', true) }}">
+                    </div>
+                    <div class="field">
+                        <label for="ecInvId">Investigator <span class="req">*</span></label>
+                        <select id="ecInvId" required>
+                            <option value="{{ case.INVESTIGATOR_ID | default('', true) }}">Current: {{ case.INVESTIGATOR | default('Unassigned', true) }}</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="field">
+                        <label for="ecTitle">Case Title <span class="req">*</span></label>
+                        <input type="text" id="ecTitle" required maxlength="200" value="{{ case.CASE_TITLE | default('', true) }}">
+                    </div>
+                    <div class="field">
+                        <label for="ecStatus">Status <span class="req">*</span></label>
+                        <select id="ecStatus" required>
+                            <option value="Open" {% if case.STATUS == "Open" %}selected{% endif %}>Open</option>
+                            <option value="Under Investigation" {% if case.STATUS == "Under Investigation" %}selected{% endif %}>Under Investigation</option>
+                            <option value="Closed" {% if case.STATUS == "Closed" %}selected{% endif %}>Closed</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="field">
+                        <label for="ecStart">Start Date</label>
+                        <input type="date" id="ecStart" value="{{ (case.DATE_OPENED | string)[:10] if case.DATE_OPENED and case.DATE_OPENED != '-' else '' }}">
+                    </div>
+                    <div class="field">
+                        <label for="ecEnd">End Date</label>
+                        <input type="date" id="ecEnd" value="{{ (case.investigationEndDate | string)[:10] if case.investigationEndDate else '' }}">
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="ecDesc">Description</label>
+                    <textarea id="ecDesc">{{ case.DESCRIPTION | default('', true) }}</textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal="editCaseModal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="saveEditCaseBtn">Save Changes</button>
+            </div>
+        </form>
+    </div>
+</div>
 {% else %}
 <section class="panel">
     <div class="empty-state">
-        <p style="margin-bottom:14px;">Case <strong>{{ missing_case_id }}</strong> was not found.</p>
+        <p style="margin-bottom:14px;">Case <strong>{{ missing_case_id }}</strong> was not found or could not be loaded.</p>
         <a href="/module3/cases" class="btn btn-primary">Return to Fraud Cases</a>
     </div>
 </section>
@@ -105,14 +178,18 @@
 
 {% block scripts %}
 {% if case %}
+<script src="/static/js/validation.js"></script>
 <script>
+const CASE_ID = {{ case.CASE_ID | tojson }};
+const CURRENT_INV_ID = {{ case.INVESTIGATOR_ID | tojson }};
+
 document.getElementById("m3StatusForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const btn = document.getElementById("m3StatusBtn");
-    btn.disabled = true;
+    FS.setButtonLoading(btn, true, "Updating...");
     const status = document.getElementById("m3StatusSelect").value;
     try {
-        const res = await FS.apiFetch("/module3/api/cases/{{ case.CASE_ID }}/status", {
+        const res = await FS.apiFetch(`/module3/api/cases/${encodeURIComponent(CASE_ID)}/status`, {
             method: "PATCH",
             body: { caseStatus: status },
         });
@@ -120,8 +197,67 @@ document.getElementById("m3StatusForm").addEventListener("submit", async (e) => 
         setTimeout(() => window.location.reload(), 650);
     } catch (err) {
         FS.toast(err.message, "error");
-        btn.disabled = false;
+        FS.setButtonLoading(btn, false);
     }
+});
+
+document.getElementById("openEditCaseBtn").addEventListener("click", async () => {
+    FS.openModal("editCaseModal");
+    try {
+        const res = await FS.apiFetch("/module3/api/investigators");
+        const sel = document.getElementById("ecInvId");
+        sel.innerHTML = (res.investigators || []).map(i =>
+            `<option value="${Number(i.InvestigatorID)}" ${String(i.InvestigatorID) === String(CURRENT_INV_ID) ? "selected" : ""}>${FS.escapeHtml(i.investigatorName)} (#${i.InvestigatorID})</option>`
+        ).join("");
+    } catch (_) {}
+});
+
+document.getElementById("editCaseForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const rptId = parseInt(document.getElementById("ecReportId").value, 10);
+    const invId = parseInt(document.getElementById("ecInvId").value, 10);
+    const title = document.getElementById("ecTitle").value.trim();
+    if (!Number.isInteger(rptId) || rptId < 1) { FS.toast("Report ID must be a positive integer.", "error"); return; }
+    if (!Number.isInteger(invId) || invId < 1) { FS.toast("Please select a valid investigator.", "error"); return; }
+    if (!title) { FS.toast("Case title is required.", "error"); return; }
+
+    const btn = document.getElementById("saveEditCaseBtn");
+    FS.setButtonLoading(btn, true, "Saving...");
+    try {
+        const payload = {
+            ReportID: rptId,
+            InvestigatorID: invId,
+            caseTitle: title,
+            caseStatus: document.getElementById("ecStatus").value,
+            investigationStartDate: document.getElementById("ecStart").value || null,
+            investigationEndDate: document.getElementById("ecEnd").value || null,
+            caseDescription: document.getElementById("ecDesc").value.trim() || null,
+        };
+        await FS.apiFetch(`/module3/api/cases/${encodeURIComponent(CASE_ID)}`, { method: "PUT", body: payload });
+        FS.toast("Case updated successfully.", "success");
+        setTimeout(() => window.location.reload(), 650);
+    } catch (err) {
+        FS.toast(err.message, "error");
+        FS.setButtonLoading(btn, false);
+    }
+});
+
+document.getElementById("deleteCaseBtn").addEventListener("click", () => {
+    FS.confirmAction({
+        title: "Delete Fraud Case",
+        message: `Are you sure you want to delete case #${CASE_ID}? Related progress logs may prevent deletion if present.`,
+        confirmText: "Delete Case",
+        danger: true,
+        onConfirm: async () => {
+            try {
+                await FS.apiFetch(`/module3/api/cases/${encodeURIComponent(CASE_ID)}`, { method: "DELETE" });
+                FS.toast("Case deleted.", "success");
+                setTimeout(() => { window.location.href = "/module3/cases"; }, 650);
+            } catch (err) {
+                FS.toast(err.message, "error");
+            }
+        },
+    });
 });
 </script>
 {% endif %}

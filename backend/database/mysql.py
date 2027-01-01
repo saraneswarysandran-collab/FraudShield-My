@@ -15,5 +15,5 @@ def get_connection():
         password=os.getenv("MYSQL_PASSWORD"),
         database=os.getenv("MYSQL_DATABASE"),
         cursorclass=pymysql.cursors.DictCursor,
-        connect_timeout=int(os.getenv("MYSQL_CONNECT_TIMEOUT", 3))
+        connect_timeout=int(os.getenv("MYSQL_CONNECT_TIMEOUT", 5))
     )

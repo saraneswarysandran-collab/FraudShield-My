@@ -16,9 +16,11 @@ from backend.auth.dependencies import (
     set_login_session,
 )
 from backend.schemas.auth import (
+    ForgotPasswordRequest,
     PasswordChangeRequest,
     ProfileUpdateRequest,
     PublicRegisterRequest,
+    ResetPasswordRequest,
     StaffRegisterRequest,
 )
 from backend.services.auth_service import (
@@ -28,6 +30,11 @@ from backend.services.auth_service import (
     register_public_user,
     register_staff_account,
     update_own_profile,
+)
+from backend.services.password_reset_service import (
+    consume_reset_token_and_update_password,
+    request_password_reset,
+    validate_reset_token,
 )
 
 BASE_DIR = Path(__file__).resolve().parents[2]
@@ -134,11 +141,16 @@ def _render_register(
 # ==========================================================
 
 @router.get("/login", response_class=HTMLResponse)
-def login_page(request: Request, next: str = "", registered: str = ""):
+def login_page(request: Request, next: str = "", registered: str = "", reset: str = ""):
     user = get_session_user(request)
     if user:
         return RedirectResponse(url=get_dashboard_for_role(user["role"]), status_code=303)
-    success_msg = "Account created successfully. Please sign in." if registered else None
+    if reset:
+        success_msg = "Password reset successfully. Please sign in with your new password."
+    elif registered:
+        success_msg = "Account created successfully. Please sign in."
+    else:
+        success_msg = None
     return _render_login(
         request=request,
         portal_role=None,
@@ -580,6 +592,167 @@ def admin_register_submit(
             form_data=form_data,
             status_code=err.status_code,
         )
+
+
+# ==========================================================
+# FORGOT PASSWORD & RESET PASSWORD
+# ==========================================================
+
+@router.get("/forgot-password", response_class=HTMLResponse)
+def forgot_password_page(request: Request):
+    return templates.TemplateResponse(
+        request=request,
+        name="auth/forgot_password.html",
+        context={
+            "title": "Forgot Password | FraudShieldMY",
+            "error": None,
+            "success": None,
+            "email_value": "",
+        },
+    )
+
+
+@router.post("/forgot-password", response_class=HTMLResponse)
+def forgot_password_submit(
+    request: Request,
+    email: str = Form(...),
+):
+    client_ip = request.client.host if request.client else "unknown"
+    try:
+        payload = ForgotPasswordRequest(email=email)
+        result = request_password_reset(str(payload.email), request_ip=client_ip)
+        if result.get("rate_limited"):
+            return templates.TemplateResponse(
+                request=request,
+                name="auth/forgot_password.html",
+                context={
+                    "title": "Forgot Password | FraudShieldMY",
+                    "error": result["message"],
+                    "success": None,
+                    "email_value": email.strip(),
+                },
+                status_code=429,
+            )
+        return templates.TemplateResponse(
+            request=request,
+            name="auth/forgot_password.html",
+            context={
+                "title": "Forgot Password | FraudShieldMY",
+                "error": None,
+                "success": result["message"],
+                "email_value": "",
+            },
+        )
+    except ValidationError as err:
+        return templates.TemplateResponse(
+            request=request,
+            name="auth/forgot_password.html",
+            context={
+                "title": "Forgot Password | FraudShieldMY",
+                "error": _format_validation_error(err),
+                "success": None,
+                "email_value": email.strip(),
+            },
+            status_code=400,
+        )
+    except HTTPException as err:
+        return templates.TemplateResponse(
+            request=request,
+            name="auth/forgot_password.html",
+            context={
+                "title": "Forgot Password | FraudShieldMY",
+                "error": err.detail,
+                "success": None,
+                "email_value": email.strip(),
+            },
+            status_code=err.status_code,
+        )
+
+
+@router.get("/reset-password", response_class=HTMLResponse)
+def reset_password_page(request: Request, token: str = ""):
+    valid, err_msg = validate_reset_token(token)
+    return templates.TemplateResponse(
+        request=request,
+        name="auth/reset_password.html",
+        context={
+            "title": "Reset Password | FraudShieldMY",
+            "token": token if valid else "",
+            "token_valid": valid,
+            "error": None if valid else err_msg,
+            "success": None,
+        },
+        status_code=200 if valid else 400,
+    )
+
+
+@router.post("/reset-password", response_class=HTMLResponse)
+def reset_password_submit(
+    request: Request,
+    token: str = Form(...),
+    password: str = Form(...),
+    confirm_password: str = Form(...),
+):
+    try:
+        payload = ResetPasswordRequest(
+            token=token,
+            password=password,
+            confirm_password=confirm_password,
+        )
+    except ValidationError as err:
+        valid, tok_err = validate_reset_token(token)
+        return templates.TemplateResponse(
+            request=request,
+            name="auth/reset_password.html",
+            context={
+                "title": "Reset Password | FraudShieldMY",
+                "token": token if valid else "",
+                "token_valid": valid,
+                "error": _format_validation_error(err) if valid else tok_err,
+                "success": None,
+            },
+            status_code=400,
+        )
+
+    try:
+        ok, message = consume_reset_token_and_update_password(payload.token, payload.password)
+    except HTTPException as err:
+        return templates.TemplateResponse(
+            request=request,
+            name="auth/reset_password.html",
+            context={
+                "title": "Reset Password | FraudShieldMY",
+                "token": "",
+                "token_valid": False,
+                "error": err.detail,
+                "success": None,
+            },
+            status_code=err.status_code,
+        )
+
+    if not ok:
+        return templates.TemplateResponse(
+            request=request,
+            name="auth/reset_password.html",
+            context={
+                "title": "Reset Password | FraudShieldMY",
+                "token": "",
+                "token_valid": False,
+                "error": message,
+                "success": None,
+            },
+            status_code=400,
+        )
+
+    request.session.clear()
+    response = RedirectResponse(url="/login?reset=1", status_code=303)
+    response.delete_cookie(
+        key="fraudshield_session",
+        path="/",
+        httponly=True,
+        samesite="lax",
+    )
+    return response
 
 
 # ==========================================================

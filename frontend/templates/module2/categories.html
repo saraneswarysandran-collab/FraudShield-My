@@ -1,7 +1,7 @@
 {% extends "base_app.html" %}
 {% block breadcrumb %}Module 2 / Fraud Categories{% endblock %}
-{% block page_title %}Fraud Category Management (Module 2){% endblock %}
-{% block page_subtitle %}Manage scam categories shared across fraud reporting and analytics &middot; Adlina (MySQL){% endblock %}
+{% block page_title %}Fraud Category Management{% endblock %}
+{% block page_subtitle %}Manage scam categories shared across fraud reporting and analytics in MySQL.{% endblock %}
 
 {% block content %}
 {% if data_source == "demo" %}
@@ -15,16 +15,44 @@
     </div>
     <span class="demo-badge">Demo Data</span>
 </div>
+{% elif data_source == "unavailable" %}
+<div class="info-banner red" role="alert">
+    <i data-lucide="alert-triangle"></i>
+    <div>
+        <strong>MySQL Database Unavailable.</strong>
+        {{ mode_note or "Unable to reach the live MySQL database right now. Fraud categories cannot be loaded; demo mode is not enabled." }}
+    </div>
+</div>
 {% else %}
 <div style="margin-bottom:16px;display:flex;justify-content:flex-end;">
-    <span class="live-badge">Live MySQL</span>
+    <span class="live-badge">MySQL &middot; Live</span>
 </div>
 {% endif %}
+
+<section class="stats-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));" aria-label="Fraud category summary">
+    <div class="stat-card">
+        <div class="stat-top"><span>Total Categories</span><div class="stat-icon blue"><i data-lucide="tags"></i></div></div>
+        <h2 id="catStatTotal">&mdash;</h2>
+        <p class="stat-note">Defined in MySQL</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>In Use</span><div class="stat-icon" style="background:#DCFCE7;color:#15803D;"><i data-lucide="link-2"></i></div></div>
+        <h2 id="catStatUsed">&mdash;</h2>
+        <p class="stat-note">Categories with reports</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Total Linked Reports</span><div class="stat-icon violet"><i data-lucide="file-warning"></i></div></div>
+        <h2 id="catStatLinked">&mdash;</h2>
+        <p class="stat-note">Across shown categories</p>
+    </div>
+</section>
 
 <section class="panel">
     <div class="toolbar">
         <div class="toolbar-filters">
+            <label for="catSearch" class="sr-only">Search fraud categories</label>
             <input type="search" id="catSearch" placeholder="Search category name or description...">
+            <button type="button" class="btn btn-secondary btn-sm" id="catResetBtn">Clear</button>
             <span class="record-count" id="catCount">0 categories</span>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -40,15 +68,29 @@
     <div class="table-wrapper" id="catTableBox">
         <div class="loading-state"><div class="spinner"></div>Loading fraud categories...</div>
     </div>
+    <div class="table-footer" id="catPagination" hidden></div>
 </section>
+
+<div class="modal-backdrop" id="catDetailModal">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+            <h3>Fraud Category Details</h3>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="catDetailModal">&times;</button>
+        </div>
+        <div class="modal-body" id="catDetailBody"></div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="catDetailModal">Close</button>
+        </div>
+    </div>
+</div>
 
 <div class="modal-backdrop" id="catModal">
     <div class="modal-dialog modal-sm">
         <div class="modal-header">
             <h3 id="catModalTitle">Add Fraud Category</h3>
-            <button type="button" class="modal-close" data-close-modal="catModal">&times;</button>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="catModal">&times;</button>
         </div>
-        <form id="catForm" class="app-form">
+        <form id="catForm" class="app-form" novalidate>
             <div class="modal-body">
                 <input type="hidden" id="editCatId">
                 <div class="field">
@@ -56,8 +98,8 @@
                     <input type="text" id="catName" required minlength="2" maxlength="100" placeholder="e.g. Love Scam">
                 </div>
                 <div class="field">
-                    <label for="catDesc">Description</label>
-                    <textarea id="catDesc" maxlength="500" placeholder="Describe the fraud category..."></textarea>
+                    <label for="catDesc">Description (optional)</label>
+                    <textarea id="catDesc" maxlength="500" placeholder="Describe this fraud category in plain language..."></textarea>
                 </div>
             </div>
             <div class="modal-footer">
@@ -70,58 +112,138 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/validation.js"></script>
 <script>
 const CAT_IS_ADMIN = {{ "true" if is_admin else "false" }};
+const CAT_PAGE_SIZE = 10;
 let cachedCats = [];
+let catPage = 1;
+let catSortKey = "fraud_type_id";
+let catSortDir = "asc";
+
+function updateCatStats(rows) {
+    document.getElementById("catStatTotal").textContent = rows.length;
+    document.getElementById("catStatUsed").textContent = rows.filter(c => Number(c.report_count || 0) > 0).length;
+    document.getElementById("catStatLinked").textContent = rows.reduce((sum, c) => sum + Number(c.report_count || 0), 0);
+}
+
+function catSortInd(key) {
+    if (catSortKey !== key) return '<span class="sort-indicator" aria-hidden="true">&#8597;</span>';
+    return `<span class="sort-indicator" aria-hidden="true">${catSortDir === "asc" ? "&#8593;" : "&#8595;"}</span>`;
+}
+
+function renderCatTable() {
+    const box = document.getElementById("catTableBox");
+    const pager = document.getElementById("catPagination");
+    document.getElementById("catCount").textContent = `${cachedCats.length} categor${cachedCats.length === 1 ? "y" : "ies"}`;
+    updateCatStats(cachedCats);
+
+    if (!cachedCats.length) {
+        box.innerHTML = FS.renderEmptyState({
+            title: "No fraud categories found",
+            message: "Try clearing your search or add a new fraud category.",
+        });
+        pager.hidden = true;
+        pager.innerHTML = "";
+        FS.refreshIcons();
+        return;
+    }
+
+    const sorted = FS.sortRows(cachedCats, catSortKey, catSortDir);
+    const paged = FS.paginate(sorted, catPage, CAT_PAGE_SIZE);
+    catPage = paged.page;
+
+    const th = (key, label) => {
+        const cls = catSortKey === key ? `sortable sorted-${catSortDir}` : "sortable";
+        return `<th class="${cls}" data-sort="${key}" tabindex="0" role="button" aria-label="Sort by ${label}">${label} ${catSortInd(key)}</th>`;
+    };
+
+    box.innerHTML = `
+        <table class="data-table">
+            <thead>
+                <tr>
+                    ${th("fraud_type_id", "ID")}
+                    ${th("type_name", "Category Name")}
+                    <th>Description</th>
+                    ${th("report_count", "Linked Reports")}
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${paged.items.map(c => `
+                    <tr>
+                        <td class="id-cell">#FT-${c.fraud_type_id}</td>
+                        <td><strong>${FS.escapeHtml(c.type_name)}</strong></td>
+                        <td class="wrap-cell">${FS.escapeHtml(c.description || "—")}</td>
+                        <td><span class="pill pill-blue">${c.report_count || 0} report${Number(c.report_count || 0) === 1 ? "" : "s"}</span></td>
+                        <td>
+                            <div class="action-group">
+                                <button type="button" class="btn-icon" title="View details" aria-label="View details for category ${c.fraud_type_id}" onclick="viewCat(${c.fraud_type_id})"><i data-lucide="eye"></i></button>
+                                <button type="button" class="btn-icon" title="Edit category" aria-label="Edit category ${c.fraud_type_id}" onclick="openEditCat(${c.fraud_type_id})"><i data-lucide="pencil"></i></button>
+                                ${CAT_IS_ADMIN ? `<button type="button" class="btn-icon danger" title="Delete category" aria-label="Delete category ${c.fraud_type_id}" onclick="deleteCat(${c.fraud_type_id})"><i data-lucide="trash-2"></i></button>` : ""}
+                            </div>
+                        </td>
+                    </tr>`).join("")}
+            </tbody>
+        </table>`;
+
+    box.querySelectorAll("th.sortable").forEach((header) => {
+        const handler = () => {
+            const key = header.getAttribute("data-sort");
+            if (catSortKey === key) catSortDir = catSortDir === "asc" ? "desc" : "asc";
+            else { catSortKey = key; catSortDir = "asc"; }
+            catPage = 1;
+            renderCatTable();
+        };
+        header.addEventListener("click", handler);
+        header.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handler(); }
+        });
+    });
+
+    pager.hidden = false;
+    FS.renderPagination(pager, {
+        page: paged.page,
+        pageSize: CAT_PAGE_SIZE,
+        total: paged.total,
+        onPageChange: (next) => { catPage = next; renderCatTable(); },
+    });
+    FS.refreshIcons();
+}
 
 async function loadCategories() {
     const q = document.getElementById("catSearch").value.trim();
     const box = document.getElementById("catTableBox");
-    box.innerHTML = '<div class="loading-state"><div class="spinner"></div>Loading categories...</div>';
+    box.innerHTML = '<div class="loading-state"><div class="spinner"></div>Loading fraud categories...</div>';
     try {
         const res = await FS.apiFetch(`/module2/api/types${q ? `?search=${encodeURIComponent(q)}` : ""}`);
         cachedCats = res.fraud_types || [];
-        document.getElementById("catCount").textContent = `${cachedCats.length} categor${cachedCats.length === 1 ? "y" : "ies"}`;
-        if (!cachedCats.length) {
-            box.innerHTML = '<div class="empty-state">No fraud categories found.</div>';
-            return;
-        }
-        box.innerHTML = `
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Category Name</th>
-                        <th>Description</th>
-                        <th>Reports</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${cachedCats.map(c => `
-                        <tr>
-                            <td class="id-cell">#FT-${c.fraud_type_id}</td>
-                            <td><strong>${FS.escapeHtml(c.type_name)}</strong></td>
-                            <td class="wrap-cell">${FS.escapeHtml(c.description || "—")}</td>
-                            <td><span class="pill pill-blue">${c.report_count || 0} report(s)</span></td>
-                            <td>
-                                <div class="action-group">
-                                    <button type="button" class="btn-icon" title="Edit category" onclick="openEditCat(${c.fraud_type_id})"><i data-lucide="pencil"></i></button>
-                                    ${CAT_IS_ADMIN ? `<button type="button" class="btn-icon danger" title="Delete category" onclick="deleteCat(${c.fraud_type_id})"><i data-lucide="trash-2"></i></button>` : ""}
-                                </div>
-                            </td>
-                        </tr>`).join("")}
-                </tbody>
-            </table>`;
-        FS.refreshIcons();
+        catPage = 1;
+        renderCatTable();
     } catch (err) {
-        box.innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+        box.innerHTML = FS.renderErrorState({ title: "Unable to load categories", message: err.message });
+        document.getElementById("catPagination").hidden = true;
         FS.toast(err.message, "error");
+        FS.refreshIcons();
     }
+}
+
+function viewCat(id) {
+    const c = cachedCats.find(x => x.fraud_type_id === id);
+    if (!c) return;
+    document.getElementById("catDetailBody").innerHTML = `
+        <div class="detail-grid">
+            <div class="detail-item"><small>Category ID</small><strong>#FT-${c.fraud_type_id}</strong></div>
+            <div class="detail-item"><small>Linked Reports</small><span class="pill pill-blue">${c.report_count || 0} report(s)</span></div>
+            <div class="detail-item full"><small>Category Name</small><strong>${FS.escapeHtml(c.type_name)}</strong></div>
+            <div class="detail-item full"><small>Description</small><span>${FS.escapeHtml(c.description || "No description provided.")}</span></div>
+        </div>`;
+    FS.openModal("catDetailModal");
 }
 
 function openCreateCat() {
     document.getElementById("catForm").reset();
+    FSValidate.clearFieldError(document.getElementById("catName"));
     document.getElementById("editCatId").value = "";
     document.getElementById("catModalTitle").textContent = "Add Fraud Category";
     FS.openModal("catModal");
@@ -130,6 +252,7 @@ function openCreateCat() {
 function openEditCat(id) {
     const c = cachedCats.find(x => x.fraud_type_id === id);
     if (!c) return;
+    FSValidate.clearFieldError(document.getElementById("catName"));
     document.getElementById("editCatId").value = c.fraud_type_id;
     document.getElementById("catModalTitle").textContent = `Edit Category #FT-${c.fraud_type_id}`;
     document.getElementById("catName").value = c.type_name || "";
@@ -148,7 +271,7 @@ function deleteCat(id) {
         onConfirm: async () => {
             try {
                 const res = await FS.apiFetch(`/module2/api/types/${id}`, { method: "DELETE" });
-                FS.toast(res.message, res.data_source === "demo" ? "warning" : "success");
+                FS.toast(res.message || "Category deleted.", res.data_source === "demo" ? "warning" : "success");
                 loadCategories();
             } catch (err) {
                 FS.toast(err.message, "error");
@@ -161,33 +284,43 @@ let catTimer;
 document.addEventListener("DOMContentLoaded", () => {
     loadCategories();
     document.getElementById("addCatBtn").addEventListener("click", openCreateCat);
+    document.getElementById("catResetBtn").addEventListener("click", () => {
+        document.getElementById("catSearch").value = "";
+        loadCategories();
+    });
     document.getElementById("catSearch").addEventListener("input", () => {
         clearTimeout(catTimer);
         catTimer = setTimeout(loadCategories, 250);
     });
     document.getElementById("catForm").addEventListener("submit", async (e) => {
         e.preventDefault();
+        const nameEl = document.getElementById("catName");
+        FSValidate.clearFieldError(nameEl);
+        if (nameEl.value.trim().length < 2) {
+            FSValidate.setFieldError(nameEl, "Please enter at least 2 characters.");
+            return;
+        }
         const id = document.getElementById("editCatId").value;
         const payload = {
-            type_name: document.getElementById("catName").value.trim(),
+            type_name: nameEl.value.trim(),
             description: document.getElementById("catDesc").value.trim() || null,
         };
         const btn = document.getElementById("saveCatBtn");
-        btn.disabled = true;
+        FS.setButtonLoading(btn, true, id ? "Updating..." : "Saving...");
         try {
             if (id) {
                 const res = await FS.apiFetch(`/module2/api/types/${id}`, { method: "PUT", body: payload });
-                FS.toast(res.message, res.data_source === "demo" ? "warning" : "success");
+                FS.toast(res.message || "Category updated.", res.data_source === "demo" ? "warning" : "success");
             } else {
                 const res = await FS.apiFetch("/module2/api/types", { method: "POST", body: payload });
-                FS.toast(res.message, res.data_source === "demo" ? "warning" : "success");
+                FS.toast(res.message || "Category created.", res.data_source === "demo" ? "warning" : "success");
             }
             FS.closeModal("catModal");
             loadCategories();
         } catch (err) {
             FS.toast(err.message, "error");
         } finally {
-            btn.disabled = false;
+            FS.setButtonLoading(btn, false);
         }
     });
 });

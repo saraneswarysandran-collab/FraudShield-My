@@ -1,22 +1,34 @@
 {% extends "base_app.html" %}
 {% block breadcrumb %}Investigator Dashboard{% endblock %}
 {% block page_title %}Investigator Dashboard{% endblock %}
-{% block page_subtitle %}Review verification requests, track suspicious entities, and manage digital evidence.{% endblock %}
+{% block page_subtitle %}Manage assigned cases, review verification requests, monitor evidence, and track fraud alerts.{% endblock %}
+
+{% macro mode_badge(mode, db_label, badge_id) -%}
+    {% if mode == "live" %}
+        <span class="live-badge" id="{{ badge_id }}" data-db="{{ db_label }}" data-mode="live">{{ db_label }} &middot; Live</span>
+    {% elif mode == "auto" %}
+        <span class="live-badge" id="{{ badge_id }}" data-db="{{ db_label }}" data-mode="auto">{{ db_label }} &middot; Auto</span>
+    {% else %}
+        <span class="demo-badge" id="{{ badge_id }}" data-db="{{ db_label }}" data-mode="demo">Demo</span>
+    {% endif %}
+{%- endmacro %}
 
 {% block content %}
-<section class="welcome-banner" style="background:linear-gradient(110deg,#0F766E,#0E7490 65%,#0284C7);">
+{% set m = module_modes if module_modes is defined else {'m1': 'live', 'm2': 'demo', 'm3': 'demo', 'm4': 'live', 'm5': 'demo'} %}
+
+<section class="welcome-banner" style="background:linear-gradient(115deg,#0B3B4C,#0F766E 65%,#0E7490);">
     <div>
         <span class="welcome-tag">INVESTIGATOR WORKSPACE</span>
         <h2>Welcome, {{ user.full_name }}</h2>
-        <p>Access verification reviews, cases, evidence management, and fraud analytics from one workspace.</p>
+        <p>Review suspicious entities, handle incident reports, update investigation progress, and preserve digital evidence.</p>
     </div>
-    <div class="welcome-icon"><i data-lucide="search-check"></i></div>
+    <div class="welcome-icon" aria-hidden="true"><i data-lucide="search-check"></i></div>
 </section>
 
 <section class="section-heading">
     <div>
-        <h2>FraudShieldMY Modules</h2>
-        <p>Quick navigation across integrated investigation modules</p>
+        <h2>Integrated Modules</h2>
+        <p>Direct access reflecting live backend connectivity</p>
     </div>
 </section>
 
@@ -24,46 +36,46 @@
     <a href="/manage/verifications" class="module-hub-card">
         <div class="module-hub-top">
             <div class="stat-icon blue"><i data-lucide="search-check"></i></div>
-            <span class="live-badge">Oracle</span>
+            {{ mode_badge(m.m1, "Oracle", "invM1Badge") }}
         </div>
         <h4>1. Verification &amp; Fraud Risk</h4>
-        <small>Sara &middot; Requests &amp; Entities</small>
+        <small>Requests &amp; Suspicious Entities</small>
     </a>
 
-    <div class="module-hub-card disabled" aria-disabled="true">
+    <a href="/module2/reports" class="module-hub-card">
         <div class="module-hub-top">
             <div class="stat-icon amber"><i data-lucide="file-warning"></i></div>
-            <span class="module-pending-tag">Pending</span>
+            {{ mode_badge(m.m2, "MySQL", "invM2Badge") }}
         </div>
         <h4>2. Fraud Incident Reporting</h4>
-        <small>Adlina &middot; MySQL (Pending Integration)</small>
-    </div>
+        <small>Reports &amp; Fraud Categories</small>
+    </a>
 
     <a href="/module3/cases" class="module-hub-card">
         <div class="module-hub-top">
             <div class="stat-icon violet"><i data-lucide="folder-kanban"></i></div>
-            <span class="demo-badge">Demo</span>
+            {{ mode_badge(m.m3, "SQL Server", "invM3Badge") }}
         </div>
         <h4>3. Case &amp; Investigation</h4>
-        <small>Syu &middot; Cases &amp; Progress</small>
+        <small>Cases &amp; Progress Logs</small>
     </a>
 
     <a href="/manage/evidence" class="module-hub-card">
         <div class="module-hub-top">
             <div class="stat-icon" style="background:#CCFBF1;color:#0F766E;"><i data-lucide="paperclip"></i></div>
-            <span class="live-badge">Oracle</span>
+            {{ mode_badge(m.m4, "Oracle", "invM4Badge") }}
         </div>
         <h4>4. Evidence Management</h4>
-        <small>Sara / Idham &middot; Secure Files</small>
+        <small>Types &amp; Protected Uploads</small>
     </a>
 
     <a href="/module5/analytics" class="module-hub-card">
         <div class="module-hub-top">
             <div class="stat-icon red"><i data-lucide="chart-column"></i></div>
-            <span class="demo-badge">Demo</span>
+            {{ mode_badge(m.m5, "PostgreSQL", "invM5Badge") }}
         </div>
         <h4>5. Fraud Analytics &amp; Alerts</h4>
-        <small>Airel &middot; Charts &amp; Notifications</small>
+        <small>Charts &amp; Notifications</small>
     </a>
 </section>
 
@@ -71,22 +83,32 @@
     <div class="stat-card">
         <div class="stat-top"><span>Pending Requests</span><div class="stat-icon amber"><i data-lucide="clock"></i></div></div>
         <h2 id="invPending">&mdash;</h2>
-        <p class="stat-note">Ready for review</p>
+        <p class="stat-note">Oracle verification queue</p>
     </div>
     <div class="stat-card">
-        <div class="stat-top"><span>Verified Entities</span><div class="stat-icon red"><i data-lucide="shield-alert"></i></div></div>
-        <h2 id="invVerified">&mdash;</h2>
-        <p class="stat-note" id="invTotalEntities">Total entities</p>
+        <div class="stat-top"><span>Open / Ongoing Cases</span><div class="stat-icon violet"><i data-lucide="folder-kanban"></i></div></div>
+        <h2 id="invOpenCases">&mdash;</h2>
+        <p class="stat-note" id="invCaseBreakdown">SQL Server cases</p>
     </div>
     <div class="stat-card">
-        <div class="stat-top"><span>High / Critical Risk</span><div class="stat-icon violet"><i data-lucide="alert-triangle"></i></div></div>
+        <div class="stat-top"><span>Completed Cases</span><div class="stat-icon" style="background:#DCFCE7;color:#15803D;"><i data-lucide="check-circle-2"></i></div></div>
+        <h2 id="invCompletedCases">&mdash;</h2>
+        <p class="stat-note">Closed or resolved cases</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>High / Critical Risk</span><div class="stat-icon red"><i data-lucide="alert-triangle"></i></div></div>
         <h2 id="invHighRisk">&mdash;</h2>
-        <p class="stat-note">Priority review items</p>
+        <p class="stat-note" id="invTotalEntities">Suspicious entities</p>
     </div>
     <div class="stat-card">
         <div class="stat-top"><span>Evidence Records</span><div class="stat-icon blue"><i data-lucide="paperclip"></i></div></div>
         <h2 id="invEvidence">&mdash;</h2>
-        <p class="stat-note" id="invEvTypes">Across evidence types</p>
+        <p class="stat-note" id="invEvTypes">Oracle EVIDENCE</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Unread Alerts</span><div class="stat-icon red"><i data-lucide="bell-ring"></i></div></div>
+        <h2 id="invUnreadAlerts">&mdash;</h2>
+        <p class="stat-note" id="invTotalAlerts">PostgreSQL notifications</p>
     </div>
 </section>
 
@@ -95,26 +117,57 @@
         <div class="panel-header">
             <div>
                 <h3>Quick Investigation Actions</h3>
-                <p>Jump straight into Module 1 &amp; Module 4 workflows</p>
+                <p>Common Module 1–4 workflows</p>
             </div>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-            <a href="/manage/verifications" class="btn btn-primary"><i data-lucide="search-check"></i> Review Requests</a>
-            <a href="/manage/suspicious" class="btn btn-secondary"><i data-lucide="shield-alert"></i> Suspicious Entities</a>
-            <a href="/manage/evidence" class="btn btn-secondary"><i data-lucide="paperclip"></i> Evidence Records</a>
-            <a href="/manage/evidence-types" class="btn btn-secondary"><i data-lucide="tags"></i> Evidence Types</a>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">
+            <a href="/manage/verifications" class="btn btn-primary" style="justify-content:flex-start;"><i data-lucide="search-check"></i> Review Requests</a>
+            <a href="/module3/cases" class="btn btn-secondary" style="justify-content:flex-start;"><i data-lucide="folder-kanban"></i> View Cases</a>
+            <a href="/module2/reports" class="btn btn-secondary" style="justify-content:flex-start;"><i data-lucide="file-warning"></i> Fraud Reports</a>
+            <a href="/manage/suspicious" class="btn btn-secondary" style="justify-content:flex-start;"><i data-lucide="shield-alert"></i> Entities</a>
+            <a href="/manage/evidence" class="btn btn-secondary" style="justify-content:flex-start;"><i data-lucide="paperclip"></i> Evidence</a>
+            <a href="/module5/notifications" class="btn btn-secondary" style="justify-content:flex-start;"><i data-lucide="bell-ring"></i> Alerts</a>
         </div>
     </div>
+
     <div class="panel">
         <div class="panel-header">
             <div>
-                <h3>Recent Evidence Uploads</h3>
-                <p>Latest items stored in Oracle EVIDENCE table</p>
+                <h3>Recent Evidence Submissions</h3>
+                <p>Latest records in Oracle EVIDENCE table</p>
             </div>
             <a href="/manage/evidence" class="view-all">Open Evidence &rarr;</a>
         </div>
         <div id="recentEvidence">
-            <div class="loading-state"><div class="spinner"></div>Loading...</div>
+            <div class="loading-state"><div class="spinner"></div>Loading evidence...</div>
+        </div>
+    </div>
+</section>
+
+<section class="content-grid">
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h3>Investigation Cases</h3>
+                <p>Latest cases from Module 3 (SQL Server)</p>
+            </div>
+            <a href="/module3/cases" class="view-all">Manage cases &rarr;</a>
+        </div>
+        <div class="table-wrapper" id="invCasesTable">
+            <div class="loading-state"><div class="spinner"></div>Loading cases...</div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h3>Relevant Alerts</h3>
+                <p>Latest fraud alerts from Module 5 (PostgreSQL)</p>
+            </div>
+            <a href="/module5/notifications" class="view-all">Open alerts &rarr;</a>
+        </div>
+        <div id="invAlertsList">
+            <div class="loading-state"><div class="spinner"></div>Loading alerts...</div>
         </div>
     </div>
 </section>
@@ -123,37 +176,122 @@
 {% block scripts %}
 <script>
 document.addEventListener("DOMContentLoaded", async () => {
-    try {
-        const s = await FS.apiFetch("/api/dashboard/stats");
+    const [oracleStats, evData, m3Data, m5Data, healthData] = await Promise.allSettled([
+        FS.apiFetch("/api/dashboard/stats"),
+        FS.apiFetch("/evidence"),
+        FS.apiFetch("/module3/api/cases"),
+        FS.apiFetch("/module5/api/notifications"),
+        FS.apiFetch("/db/health/all"),
+    ]);
+
+    if (healthData.status === "fulfilled") {
+        const dbs = healthData.value.databases || {};
+        document.querySelectorAll("[data-db][data-mode]").forEach((badge) => {
+            if (badge.dataset.mode === "demo") return;
+            const info = dbs[badge.dataset.db];
+            if (!info) return;
+            const ok = info.status === "Connected";
+            badge.className = ok ? "live-badge" : "pill pill-red";
+            badge.textContent = ok ? `${badge.dataset.db} · Connected` : `${badge.dataset.db} · Offline`;
+        });
+    }
+
+    if (oracleStats.status === "fulfilled") {
+        const s = oracleStats.value;
         document.getElementById("invPending").textContent = s.pending_requests;
-        document.getElementById("invVerified").textContent = s.verified_suspicious;
-        document.getElementById("invTotalEntities").textContent = `${s.total_suspicious} total entities`;
+        document.getElementById("invTotalEntities").textContent = `${s.verified_suspicious} verified of ${s.total_suspicious}`;
         document.getElementById("invHighRisk").textContent = s.high_risk_entities;
         document.getElementById("invEvidence").textContent = s.total_evidence;
         document.getElementById("invEvTypes").textContent = `${s.total_evidence_types} evidence types`;
-    } catch (err) {
-        FS.toast(err.message, "error");
+    } else {
+        FS.toast(oracleStats.reason?.message || "Unable to load Oracle stats.", "error");
     }
 
-    try {
-        const ev = await FS.apiFetch("/evidence");
-        const box = document.getElementById("recentEvidence");
-        const items = (ev.records || []).slice(0, 5);
+    const evBox = document.getElementById("recentEvidence");
+    if (evData.status === "fulfilled") {
+        const items = (evData.value.records || []).slice(0, 5);
         if (!items.length) {
-            box.innerHTML = '<div class="empty-state" style="padding:18px;">No evidence records yet.</div>';
-            return;
+            evBox.innerHTML = FS.renderEmptyState({ title: "No evidence records yet", message: "Uploaded evidence will appear here." });
+        } else {
+            evBox.innerHTML = items.map(item => `
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid #F1F5F9;">
+                    <div style="min-width:0;">
+                        <strong style="font-size:13.5px;color:#0F172A;">${FS.escapeHtml(item.evidence_name)}</strong>
+                        <small style="display:block;color:#64748B;font-size:12px;">${FS.escapeHtml(item.type_name || "Type #" + item.evidence_type_id)} &middot; Report #${FS.escapeHtml(item.report_id)}</small>
+                    </div>
+                    <span class="pill ${item.has_file ? 'pill-green' : 'pill-slate'}">${item.has_file ? 'FILE' : 'NO FILE'}</span>
+                </div>`).join("");
         }
-        box.innerHTML = items.map(item => `
-            <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #F1F5F9;">
-                <div>
-                    <strong style="font-size:12px;">${FS.escapeHtml(item.evidence_name)}</strong>
-                    <small style="display:block;color:#64748B;font-size:10.5px;">${FS.escapeHtml(item.type_name || "Type #" + item.evidence_type_id)} · Report #${FS.escapeHtml(item.report_id)}</small>
-                </div>
-                <span class="pill ${item.has_file ? 'pill-green' : 'pill-slate'}">${item.has_file ? 'FILE' : 'NO FILE'}</span>
-            </div>`).join("");
-    } catch (err) {
-        document.getElementById("recentEvidence").innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+    } else {
+        evBox.innerHTML = FS.renderErrorState({ message: evData.reason?.message || "Unable to load evidence records." });
     }
+
+    const casesBox = document.getElementById("invCasesTable");
+    if (m3Data.status === "fulfilled") {
+        const cases = m3Data.value.cases || [];
+        let openCount = 0, completedCount = 0;
+        cases.forEach(c => {
+            const st = String(c.STATUS || c.caseStatus || "").toLowerCase();
+            if (st.includes("close") || st.includes("complete")) completedCount++;
+            else openCount++;
+        });
+        document.getElementById("invOpenCases").textContent = openCount;
+        document.getElementById("invCompletedCases").textContent = completedCount;
+        document.getElementById("invCaseBreakdown").textContent = `${cases.length} total case${cases.length === 1 ? "" : "s"}`;
+
+        if (!cases.length) {
+            casesBox.innerHTML = FS.renderEmptyState({ title: "No investigation cases", message: "Cases created in Module 3 will appear here." });
+        } else {
+            casesBox.innerHTML = `
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Case ID</th>
+                            <th>Title</th>
+                            <th>Investigator</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${cases.slice(0, 5).map(c => `
+                            <tr>
+                                <td class="id-cell"><a href="/module3/cases/${encodeURIComponent(c.CASE_ID)}" style="color:inherit;text-decoration:none;">#${FS.escapeHtml(c.CASE_ID)}</a></td>
+                                <td class="wrap-cell">${FS.escapeHtml(c.CASE_TITLE || "Untitled Case")}</td>
+                                <td>${FS.escapeHtml(c.INVESTIGATOR || "Unassigned")}</td>
+                                <td>${FS.statusPill(c.STATUS || "Open")}</td>
+                            </tr>`).join("")}
+                    </tbody>
+                </table>`;
+        }
+    } else {
+        document.getElementById("invCaseBreakdown").textContent = "Unavailable";
+        casesBox.innerHTML = FS.renderErrorState({ message: m3Data.reason?.message || "Unable to load investigation cases." });
+    }
+
+    const alertsBox = document.getElementById("invAlertsList");
+    if (m5Data.status === "fulfilled") {
+        const d = m5Data.value;
+        document.getElementById("invUnreadAlerts").textContent = d.unread_alerts ?? 0;
+        document.getElementById("invTotalAlerts").textContent = `${d.total_alerts ?? 0} total alerts`;
+        const items = (d.alerts || []).slice(0, 5);
+        if (!items.length) {
+            alertsBox.innerHTML = FS.renderEmptyState({ title: "No alerts", message: "No fraud notifications found." });
+        } else {
+            alertsBox.innerHTML = items.map(item => `
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:11px 0;border-bottom:1px solid #F1F5F9;">
+                    <div style="min-width:0;">
+                        <strong style="font-size:13.5px;color:#0F172A;">${FS.escapeHtml(item.notif_type)}</strong>
+                        <small style="display:block;font-size:12.5px;color:#475569;margin-top:2px;">${FS.escapeHtml(item.description)}</small>
+                    </div>
+                    ${FS.statusPill(item.status)}
+                </div>`).join("");
+        }
+    } else {
+        document.getElementById("invTotalAlerts").textContent = "Unavailable";
+        alertsBox.innerHTML = FS.renderErrorState({ message: m5Data.reason?.message || "Unable to load alerts." });
+    }
+
+    FS.refreshIcons();
 });
 </script>
 {% endblock %}

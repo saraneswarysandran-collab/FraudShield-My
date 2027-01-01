@@ -1,19 +1,45 @@
 {% extends "base_app.html" %}
-{% block breadcrumb %}User Management{% endblock %}
+{% block breadcrumb %}Module 1 / User Management{% endblock %}
 {% block page_title %}User Management{% endblock %}
-{% block page_subtitle %}Create, view, search, update, activate, deactivate, or suspend registered public accounts.{% endblock %}
+{% block page_subtitle %}View, search, add, update, activate, deactivate, or suspend registered public accounts in Oracle.{% endblock %}
 
 {% block content %}
+<section class="stats-grid" aria-label="User account summary">
+    <div class="stat-card">
+        <div class="stat-top"><span>Total Users</span><div class="stat-icon blue"><i data-lucide="users"></i></div></div>
+        <h2 id="uStatTotal">&mdash;</h2>
+        <p class="stat-note">Matching accounts shown</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Active Accounts</span><div class="stat-icon" style="background:#DCFCE7;color:#15803D;"><i data-lucide="check-circle-2"></i></div></div>
+        <h2 id="uStatActive">&mdash;</h2>
+        <p class="stat-note">Able to sign in normally</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Inactive</span><div class="stat-icon amber"><i data-lucide="pause-circle"></i></div></div>
+        <h2 id="uStatInactive">&mdash;</h2>
+        <p class="stat-note">Temporarily disabled</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Suspended</span><div class="stat-icon red"><i data-lucide="ban"></i></div></div>
+        <h2 id="uStatSuspended">&mdash;</h2>
+        <p class="stat-note">Blocked from access</p>
+    </div>
+</section>
+
 <section class="panel">
     <div class="toolbar">
         <div class="toolbar-filters">
-            <input type="search" id="userSearch" placeholder="Search name, username, email, phone...">
+            <label for="userSearch" class="sr-only">Search users</label>
+            <input type="search" id="userSearch" placeholder="Search name, username, email, or phone...">
+            <label for="userStatusFilter" class="sr-only">Filter by status</label>
             <select id="userStatusFilter">
                 <option value="">All Statuses</option>
                 {% for st in user_statuses %}
-                    <option value="{{ st }}">{{ st }}</option>
+                    <option value="{{ st }}">{{ st | title }}</option>
                 {% endfor %}
             </select>
+            <button type="button" class="btn btn-secondary btn-sm" id="userResetBtn">Clear</button>
             <span class="record-count" id="userCount">0 users</span>
         </div>
         <button class="btn btn-primary" type="button" id="addUserBtn">
@@ -22,52 +48,70 @@
     </div>
 
     <div class="table-wrapper" id="usersTableBox">
-        <div class="loading-state"><div class="spinner"></div>Loading users...</div>
+        <div class="loading-state"><div class="spinner"></div>Loading user accounts...</div>
     </div>
+    <div class="table-footer" id="usersPagination" hidden></div>
 </section>
+
+<!-- VIEW DETAILS MODAL -->
+<div class="modal-backdrop" id="userDetailModal">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3>User Account Details</h3>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="userDetailModal">&times;</button>
+        </div>
+        <div class="modal-body" id="userDetailBody"></div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="userDetailModal">Close</button>
+        </div>
+    </div>
+</div>
 
 <!-- CREATE / EDIT MODAL -->
 <div class="modal-backdrop" id="userModal">
     <div class="modal-dialog">
         <div class="modal-header">
             <h3 id="userModalTitle">Add User Account</h3>
-            <button type="button" class="modal-close" data-close-modal="userModal">&times;</button>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="userModal">&times;</button>
         </div>
-        <form id="userForm" class="app-form">
+        <form id="userForm" class="app-form" novalidate>
             <div class="modal-body">
                 <input type="hidden" id="editUserId">
                 <div class="field">
                     <label for="uFullName">Full Name <span class="req">*</span></label>
-                    <input type="text" id="uFullName" required maxlength="100">
+                    <input type="text" id="uFullName" required maxlength="100" placeholder="e.g. Aina Binti Rahman">
                 </div>
                 <div class="form-row">
                     <div class="field">
                         <label for="uUsername">Username <span class="req">*</span></label>
-                        <input type="text" id="uUsername" required minlength="3" maxlength="50">
+                        <input type="text" id="uUsername" required minlength="3" maxlength="50" placeholder="e.g. aina_rahman">
                     </div>
                     <div class="field">
                         <label for="uEmail">Email Address <span class="req">*</span></label>
-                        <input type="email" id="uEmail" required maxlength="150">
+                        <input type="email" id="uEmail" required maxlength="150" placeholder="name@example.my">
                     </div>
                 </div>
                 <div class="form-row">
                     <div class="field">
-                        <label for="uPhone">Phone Number</label>
+                        <label for="uPhone">Phone Number (optional)</label>
                         <input type="text" id="uPhone" maxlength="20" placeholder="+60 12-345 6789">
                     </div>
                     <div class="field">
                         <label for="uStatus">Account Status <span class="req">*</span></label>
                         <select id="uStatus" required>
                             {% for st in user_statuses %}
-                                <option value="{{ st }}">{{ st }}</option>
+                                <option value="{{ st }}">{{ st | title }}</option>
                             {% endfor %}
                         </select>
                     </div>
                 </div>
                 <div class="field">
                     <label for="uPassword">Password <span class="req" id="uPwReq">*</span></label>
-                    <input type="password" id="uPassword" minlength="8" maxlength="128" autocomplete="new-password">
-                    <span class="help-text" id="uPwHelp">Min 8 characters with at least one letter and one number (hashed with Argon2id).</span>
+                    <div class="password-field-wrap">
+                        <input type="password" id="uPassword" minlength="8" maxlength="128" autocomplete="new-password" style="padding-right:64px;" placeholder="Minimum 8 characters">
+                        <button type="button" class="password-toggle" data-toggle-password="uPassword">SHOW</button>
+                    </div>
+                    <span class="help-text" id="uPwHelp">Use at least 8 characters with letters and numbers (stored securely with Argon2id).</span>
                 </div>
             </div>
             <div class="modal-footer">
@@ -80,8 +124,116 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/validation.js"></script>
 <script>
+const USERS_PAGE_SIZE = 10;
 let cachedUsers = [];
+let userPage = 1;
+let userSortKey = "user_id";
+let userSortDir = "asc";
+
+function updateUserStats(rows) {
+    document.getElementById("uStatTotal").textContent = rows.length;
+    document.getElementById("uStatActive").textContent = rows.filter(u => u.account_status === "ACTIVE").length;
+    document.getElementById("uStatInactive").textContent = rows.filter(u => u.account_status === "INACTIVE").length;
+    document.getElementById("uStatSuspended").textContent = rows.filter(u => u.account_status === "SUSPENDED").length;
+}
+
+function sortIndicator(key) {
+    if (userSortKey !== key) return '<span class="sort-indicator" aria-hidden="true">&#8597;</span>';
+    return `<span class="sort-indicator" aria-hidden="true">${userSortDir === "asc" ? "&#8593;" : "&#8595;"}</span>`;
+}
+
+function renderUsersTable() {
+    const box = document.getElementById("usersTableBox");
+    const pager = document.getElementById("usersPagination");
+    document.getElementById("userCount").textContent = `${cachedUsers.length} user${cachedUsers.length === 1 ? "" : "s"}`;
+    updateUserStats(cachedUsers);
+
+    if (!cachedUsers.length) {
+        box.innerHTML = FS.renderEmptyState({
+            title: "No user accounts found",
+            message: "Try clearing your search or status filter, or add a new user account.",
+        });
+        pager.hidden = true;
+        pager.innerHTML = "";
+        FS.refreshIcons();
+        return;
+    }
+
+    const sorted = FS.sortRows(cachedUsers, userSortKey, userSortDir);
+    const paged = FS.paginate(sorted, userPage, USERS_PAGE_SIZE);
+    userPage = paged.page;
+
+    const th = (key, label) => {
+        const cls = userSortKey === key ? `sortable sorted-${userSortDir}` : "sortable";
+        return `<th class="${cls}" data-sort="${key}" tabindex="0" role="button" aria-label="Sort by ${label}">${label} ${sortIndicator(key)}</th>`;
+    };
+
+    box.innerHTML = `
+        <table class="data-table">
+            <thead>
+                <tr>
+                    ${th("user_id", "ID")}
+                    ${th("full_name", "Full Name")}
+                    ${th("username", "Username")}
+                    ${th("email", "Email")}
+                    <th>Phone</th>
+                    ${th("account_status", "Status")}
+                    ${th("created_at", "Created")}
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${paged.items.map(u => `
+                    <tr>
+                        <td class="id-cell">#${u.user_id}</td>
+                        <td><strong>${FS.escapeHtml(u.full_name)}</strong></td>
+                        <td>${FS.escapeHtml(u.username || "—")}</td>
+                        <td>${FS.escapeHtml(u.email)}</td>
+                        <td>${FS.escapeHtml(u.phone_number || "—")}</td>
+                        <td>${FS.statusPill(u.account_status)}</td>
+                        <td>${FS.formatDate(u.created_at)}</td>
+                        <td>
+                            <div class="action-group">
+                                <button type="button" class="btn-icon" title="View details" aria-label="View details for user ${u.user_id}" onclick="viewUser(${u.user_id})"><i data-lucide="eye"></i></button>
+                                <button type="button" class="btn-icon" title="Edit user" aria-label="Edit user ${u.user_id}" onclick="openEditUser(${u.user_id})"><i data-lucide="pencil"></i></button>
+                                ${u.account_status !== "ACTIVE"
+                                    ? `<button type="button" class="btn-icon" title="Activate account" aria-label="Activate user ${u.user_id}" onclick="changeUserStatus(${u.user_id}, 'ACTIVE')"><i data-lucide="check-circle"></i></button>`
+                                    : `<button type="button" class="btn-icon" title="Suspend account" aria-label="Suspend user ${u.user_id}" onclick="changeUserStatus(${u.user_id}, 'SUSPENDED')"><i data-lucide="ban"></i></button>`}
+                                ${u.account_status !== "INACTIVE"
+                                    ? `<button type="button" class="btn-icon" title="Deactivate account" aria-label="Deactivate user ${u.user_id}" onclick="changeUserStatus(${u.user_id}, 'INACTIVE')"><i data-lucide="pause-circle"></i></button>`
+                                    : ""}
+                                <button type="button" class="btn-icon danger" title="Delete user" aria-label="Delete user ${u.user_id}" onclick="confirmDeleteUser(${u.user_id})"><i data-lucide="trash-2"></i></button>
+                            </div>
+                        </td>
+                    </tr>`).join("")}
+            </tbody>
+        </table>`;
+
+    box.querySelectorAll("th.sortable").forEach((header) => {
+        const handler = () => {
+            const key = header.getAttribute("data-sort");
+            if (userSortKey === key) userSortDir = userSortDir === "asc" ? "desc" : "asc";
+            else { userSortKey = key; userSortDir = "asc"; }
+            userPage = 1;
+            renderUsersTable();
+        };
+        header.addEventListener("click", handler);
+        header.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handler(); }
+        });
+    });
+
+    pager.hidden = false;
+    FS.renderPagination(pager, {
+        page: paged.page,
+        pageSize: USERS_PAGE_SIZE,
+        total: paged.total,
+        onPageChange: (next) => { userPage = next; renderUsersTable(); },
+    });
+    FS.refreshIcons();
+}
 
 async function loadUsers() {
     const search = document.getElementById("userSearch").value.trim();
@@ -91,74 +243,55 @@ async function loadUsers() {
     if (status) params.set("status", status);
 
     const box = document.getElementById("usersTableBox");
-    box.innerHTML = '<div class="loading-state"><div class="spinner"></div>Loading users...</div>';
+    box.innerHTML = '<div class="loading-state"><div class="spinner"></div>Loading user accounts...</div>';
     try {
         const res = await FS.apiFetch(`/users?${params.toString()}`);
         cachedUsers = res.records || [];
-        document.getElementById("userCount").textContent = `${cachedUsers.length} user(s)`;
-        if (!cachedUsers.length) {
-            box.innerHTML = '<div class="empty-state">No user accounts match your criteria.</div>';
-            return;
-        }
-        box.innerHTML = `
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Full Name</th>
-                        <th>Username</th>
-                        <th>Email</th>
-                        <th>Phone</th>
-                        <th>Status</th>
-                        <th>Created</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${cachedUsers.map(u => `
-                        <tr>
-                            <td class="id-cell">#${u.user_id}</td>
-                            <td><strong>${FS.escapeHtml(u.full_name)}</strong></td>
-                            <td>${FS.escapeHtml(u.username || "—")}</td>
-                            <td>${FS.escapeHtml(u.email)}</td>
-                            <td>${FS.escapeHtml(u.phone_number || "—")}</td>
-                            <td>${FS.statusPill(u.account_status)}</td>
-                            <td>${FS.formatDate(u.created_at)}</td>
-                            <td>
-                                <div class="action-group">
-                                    <button type="button" class="btn-icon" title="Edit user" onclick="openEditUser(${u.user_id})"><i data-lucide="pencil"></i></button>
-                                    ${u.account_status !== "ACTIVE"
-                                        ? `<button type="button" class="btn-icon" title="Activate" onclick="changeUserStatus(${u.user_id}, 'ACTIVE')"><i data-lucide="check-circle"></i></button>`
-                                        : `<button type="button" class="btn-icon" title="Suspend" onclick="changeUserStatus(${u.user_id}, 'SUSPENDED')"><i data-lucide="ban"></i></button>`}
-                                    ${u.account_status !== "INACTIVE"
-                                        ? `<button type="button" class="btn-icon" title="Deactivate" onclick="changeUserStatus(${u.user_id}, 'INACTIVE')"><i data-lucide="pause-circle"></i></button>`
-                                        : ""}
-                                    <button type="button" class="btn-icon danger" title="Delete user" onclick="confirmDeleteUser(${u.user_id})"><i data-lucide="trash-2"></i></button>
-                                </div>
-                            </td>
-                        </tr>`).join("")}
-                </tbody>
-            </table>`;
-        FS.refreshIcons();
+        userPage = 1;
+        renderUsersTable();
     } catch (err) {
-        box.innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+        box.innerHTML = FS.renderErrorState({ message: err.message });
+        document.getElementById("usersPagination").hidden = true;
         FS.toast(err.message, "error");
+        FS.refreshIcons();
     }
+}
+
+function viewUser(id) {
+    const u = cachedUsers.find(item => item.user_id === id);
+    if (!u) return;
+    document.getElementById("userDetailBody").innerHTML = `
+        <div class="detail-grid">
+            <div class="detail-item"><small>User ID</small><strong>#${u.user_id}</strong></div>
+            <div class="detail-item"><small>Account Status</small>${FS.statusPill(u.account_status)}</div>
+            <div class="detail-item full"><small>Full Name</small><strong>${FS.escapeHtml(u.full_name)}</strong></div>
+            <div class="detail-item"><small>Username</small><strong>${FS.escapeHtml(u.username || "—")}</strong></div>
+            <div class="detail-item"><small>Email Address</small><strong>${FS.escapeHtml(u.email)}</strong></div>
+            <div class="detail-item"><small>Phone Number</small><strong>${FS.escapeHtml(u.phone_number || "Not provided")}</strong></div>
+            <div class="detail-item"><small>Registered Date</small><strong>${FS.formatDateTime(u.created_at)}</strong></div>
+        </div>`;
+    FS.openModal("userDetailModal");
+}
+
+function clearUserFormErrors() {
+    ["uFullName", "uUsername", "uEmail", "uPassword"].forEach(id => FSValidate.clearFieldError(document.getElementById(id)));
 }
 
 function openCreateUser() {
     document.getElementById("userForm").reset();
+    clearUserFormErrors();
     document.getElementById("editUserId").value = "";
     document.getElementById("userModalTitle").textContent = "Add User Account";
     document.getElementById("uPassword").required = true;
     document.getElementById("uPwReq").hidden = false;
-    document.getElementById("uPwHelp").textContent = "Min 8 characters with at least one letter and one number (hashed with Argon2id).";
+    document.getElementById("uPwHelp").textContent = "Use at least 8 characters with letters and numbers (stored securely with Argon2id).";
     FS.openModal("userModal");
 }
 
 function openEditUser(id) {
     const u = cachedUsers.find(item => item.user_id === id);
     if (!u) return;
+    clearUserFormErrors();
     document.getElementById("editUserId").value = u.user_id;
     document.getElementById("userModalTitle").textContent = `Edit User #${u.user_id}`;
     document.getElementById("uFullName").value = u.full_name || "";
@@ -191,7 +324,7 @@ function confirmDeleteUser(id) {
     const label = u ? (u.username || u.email) : `#${id}`;
     FS.confirmAction({
         title: "Delete User Account",
-        message: `Are you sure you want to permanently delete user "${label}" (#${id})?`,
+        message: `Are you sure you want to permanently delete user "${label}" (#${id})? This action cannot be undone.`,
         confirmText: "Delete User",
         danger: true,
         onConfirm: async () => {
@@ -208,19 +341,32 @@ function confirmDeleteUser(id) {
 
 document.getElementById("userForm").addEventListener("submit", async (e) => {
     e.preventDefault();
+    clearUserFormErrors();
     const id = document.getElementById("editUserId").value;
-    const pw = document.getElementById("uPassword").value;
+    const fnEl = document.getElementById("uFullName");
+    const unEl = document.getElementById("uUsername");
+    const emEl = document.getElementById("uEmail");
+    const pwEl = document.getElementById("uPassword");
+
+    if (fnEl.value.trim().length < 2) { FSValidate.setFieldError(fnEl, "Enter at least 2 characters."); return; }
+    if (!FSValidate.isValidUsername(unEl.value)) { FSValidate.setFieldError(unEl, "Use 3–50 letters, numbers, dots, underscores, or hyphens."); return; }
+    if (!FSValidate.isValidEmail(emEl.value)) { FSValidate.setFieldError(emEl, "Please enter a valid email address."); return; }
+    if ((!id || pwEl.value) && !FSValidate.isStrongPassword(pwEl.value)) {
+        FSValidate.setFieldError(pwEl, "Password must be at least 8 characters with letters and numbers.");
+        return;
+    }
+
     const payload = {
-        full_name: document.getElementById("uFullName").value.trim(),
-        username: document.getElementById("uUsername").value.trim(),
-        email: document.getElementById("uEmail").value.trim(),
+        full_name: fnEl.value.trim(),
+        username: unEl.value.trim(),
+        email: emEl.value.trim(),
         phone_number: document.getElementById("uPhone").value.trim() || null,
         account_status: document.getElementById("uStatus").value,
     };
-    if (pw) payload.password = pw;
+    if (pwEl.value) payload.password = pwEl.value;
 
     const btn = document.getElementById("saveUserBtn");
-    btn.disabled = true;
+    FS.setButtonLoading(btn, true, id ? "Updating..." : "Creating...");
     try {
         if (id) {
             await FS.apiFetch(`/users/${id}`, { method: "PUT", body: payload });
@@ -234,7 +380,7 @@ document.getElementById("userForm").addEventListener("submit", async (e) => {
     } catch (err) {
         FS.toast(err.message, "error");
     } finally {
-        btn.disabled = false;
+        FS.setButtonLoading(btn, false);
     }
 });
 
@@ -243,9 +389,23 @@ document.addEventListener("DOMContentLoaded", () => {
     loadUsers();
     document.getElementById("addUserBtn").addEventListener("click", openCreateUser);
     document.getElementById("userStatusFilter").addEventListener("change", loadUsers);
+    document.getElementById("userResetBtn").addEventListener("click", () => {
+        document.getElementById("userSearch").value = "";
+        document.getElementById("userStatusFilter").value = "";
+        loadUsers();
+    });
     document.getElementById("userSearch").addEventListener("input", () => {
         clearTimeout(userTimer);
         userTimer = setTimeout(loadUsers, 250);
+    });
+    document.querySelectorAll("[data-toggle-password]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const inp = document.getElementById(btn.getAttribute("data-toggle-password"));
+            if (!inp) return;
+            const show = inp.type === "password";
+            inp.type = show ? "text" : "password";
+            btn.textContent = show ? "HIDE" : "SHOW";
+        });
     });
 });
 </script>

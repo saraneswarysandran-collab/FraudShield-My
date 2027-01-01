@@ -12,180 +12,203 @@
     <script src="https://unpkg.com/lucide@latest"></script>
 </head>
 <body>
+<a href="#mainContent" class="skip-link">Skip to main content</a>
 {% set role = user.role if user else "USER" %}
 {% set initials = ((user.full_name or user.username or "FS")[:2] | upper) if user else "FS" %}
 {% set dashboard_href = "/admin/dashboard" if role == "ADMIN" else ("/investigator/dashboard" if role == "INVESTIGATOR" else "/user/dashboard") %}
-<div class="app-container">
+<div class="app-container has-mobile-drawer" data-user-role="{{ role }}">
+
+    <!-- MOBILE SIDEBAR BACKDROP -->
+    <div class="sidebar-overlay" id="sidebarOverlay" aria-hidden="true"></div>
 
     <!-- SIDEBAR -->
-    <aside class="sidebar">
-        <a href="{{ dashboard_href }}" class="brand" style="text-decoration:none;color:white;">
-            <div class="brand-icon"><i data-lucide="shield-check"></i></div>
-            <div>
-                <h2>FraudShield<span>MY</span></h2>
-                <small>SCAM MANAGEMENT SYSTEM</small>
-            </div>
-        </a>
-
-        <div class="nav-label">MAIN MENU</div>
+    <aside class="sidebar" id="appSidebar" aria-label="Main navigation">
+        <div class="brand">
+            <a href="{{ dashboard_href }}" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:white;min-width:0;">
+                <div class="brand-icon" aria-hidden="true"><i data-lucide="shield-check"></i></div>
+                <div style="min-width:0;">
+                    <h2>FraudShield<span>MY</span></h2>
+                    <small>FRAUD MANAGEMENT PLATFORM</small>
+                </div>
+            </a>
+            <button type="button" class="sidebar-close-btn" id="sidebarCloseBtn" aria-label="Close navigation menu">
+                <i data-lucide="x" style="width:18px;height:18px;"></i>
+            </button>
+        </div>
 
         <nav class="navigation">
+            <!-- OVERVIEW -->
+            <div class="nav-group">
+                <div class="nav-label">OVERVIEW</div>
 
-    <!-- OVERVIEW -->
-    <div class="nav-group">
-        <div class="nav-label">OVERVIEW</div>
+                <a href="{{ dashboard_href }}" class="nav-item {% if active_page == 'dashboard' %}active{% endif %}" {% if active_page == 'dashboard' %}aria-current="page"{% endif %}>
+                    <i data-lucide="layout-dashboard"></i>
+                    <span>Dashboard</span>
+                </a>
+            </div>
 
-        <a href="/" class="nav-item {% if active_page == 'dashboard' %}active{% endif %}">
-            <i data-lucide="layout-dashboard"></i>
-            <span>Dashboard</span>
-        </a>
-    </div>
+            {% if role == "ADMIN" %}
+            <!-- ADMINISTRATION -->
+            <div class="nav-group">
+                <div class="nav-label">ADMINISTRATION</div>
 
-    {% if role == "ADMIN" %}
-    <!-- ADMINISTRATION -->
-    <div class="nav-group">
-        <div class="nav-label">ADMINISTRATION</div>
+                <a href="/manage/users" class="nav-item {% if active_page == 'users' %}active{% endif %}" {% if active_page == 'users' %}aria-current="page"{% endif %}>
+                    <i data-lucide="users"></i>
+                    <span>User Management</span>
+                </a>
 
-        <a href="/manage/users" class="nav-item {% if active_page == 'users' %}active{% endif %}">
-            <i data-lucide="users"></i>
-            <span>User Management</span>
-        </a>
+                <a href="/manage/staff" class="nav-item {% if active_page == 'staff' %}active{% endif %}" {% if active_page == 'staff' %}aria-current="page"{% endif %}>
+                    <i data-lucide="user-cog"></i>
+                    <span>Staff Management</span>
+                </a>
+            </div>
+            {% endif %}
 
-        <a href="/manage/staff" class="nav-item {% if active_page == 'staff' %}active{% endif %}">
-            <i data-lucide="user-cog"></i>
-            <span>Staff Management</span>
-        </a>
-    </div>
-    {% endif %}
+            {% if role == "USER" %}
+            <!-- PUBLIC USER PERMITTED MODULES -->
+            <div class="nav-group module-one">
+                <div class="nav-label">
+                    <span class="module-index">01</span>
+                    ENTITY VERIFICATION
+                </div>
 
-    {% if role in ["ADMIN", "INVESTIGATOR"] %}
+                <a href="/manage/suspicious" class="nav-item {% if active_page == 'suspicious' %}active{% endif %}" {% if active_page == 'suspicious' %}aria-current="page"{% endif %}>
+                    <i data-lucide="shield-alert"></i>
+                    <span>Suspicious Entities</span>
+                </a>
 
-    <!-- MODULE 1 -->
-    <div class="nav-group module-one">
-        <div class="nav-label">
-            <span class="module-index">01</span>
-            ENTITY VERIFICATION
-        </div>
+                <a href="/manage/verifications" class="nav-item {% if active_page == 'verifications' %}active{% endif %}" {% if active_page == 'verifications' %}aria-current="page"{% endif %}>
+                    <i data-lucide="badge-check"></i>
+                    <span>Verification Requests</span>
+                </a>
+            </div>
 
-        <a href="/manage/suspicious"
-           class="nav-item {% if active_page == 'suspicious' %}active{% endif %}">
-            <i data-lucide="shield-alert"></i>
-            <span>Suspicious Entities</span>
-        </a>
+            <div class="nav-group module-two">
+                <div class="nav-label">
+                    <span class="module-index">02</span>
+                    FRAUD REPORTING
+                </div>
 
-        <a href="/manage/verifications"
-   class="nav-item {% if active_page == 'verifications' %}active{% endif %}">
-    <i data-lucide="badge-check"></i>
-    <span>Verification Requests</span>
-</a>
-    </div>
+                <a href="/module2/reports" class="nav-item {% if active_page == 'm2_reports' %}active{% endif %}" {% if active_page == 'm2_reports' %}aria-current="page"{% endif %}>
+                    <i data-lucide="file-warning"></i>
+                    <span>My Fraud Reports</span>
+                </a>
+            </div>
+            {% endif %}
 
-    <!-- MODULE 2 -->
-    <div class="nav-group module-two">
-        <div class="nav-label">
-            <span class="module-index">02</span>
-            FRAUD REPORTING
-        </div>
+            {% if role in ["ADMIN", "INVESTIGATOR"] %}
+            <!-- MODULE 1 -->
+            <div class="nav-group module-one">
+                <div class="nav-label">
+                    <span class="module-index">01</span>
+                    ENTITY VERIFICATION
+                </div>
 
-        <a href="/module2/reports"
-           class="nav-item {% if active_page == 'm2_reports' %}active{% endif %}">
-            <i data-lucide="file-warning"></i>
-            <span>Fraud Reports</span>
-        </a>
+                <a href="/manage/suspicious" class="nav-item {% if active_page == 'suspicious' %}active{% endif %}" {% if active_page == 'suspicious' %}aria-current="page"{% endif %}>
+                    <i data-lucide="shield-alert"></i>
+                    <span>Suspicious Entities</span>
+                </a>
 
-        <a href="/module2/categories"
-           class="nav-item {% if active_page == 'm2_categories' %}active{% endif %}">
-            <i data-lucide="tags"></i>
-            <span>Fraud Categories</span>
-        </a>
-    </div>
+                <a href="/manage/verifications" class="nav-item {% if active_page == 'verifications' %}active{% endif %}" {% if active_page == 'verifications' %}aria-current="page"{% endif %}>
+                    <i data-lucide="badge-check"></i>
+                    <span>Verification Requests</span>
+                </a>
+            </div>
 
-    <!-- MODULE 3 -->
-    <div class="nav-group module-three">
-        <div class="nav-label">
-            <span class="module-index">03</span>
-            CASE MANAGEMENT
-        </div>
+            <!-- MODULE 2 -->
+            <div class="nav-group module-two">
+                <div class="nav-label">
+                    <span class="module-index">02</span>
+                    FRAUD REPORTING
+                </div>
 
-        <a href="/module3/cases"
-           class="nav-item {% if active_page == 'm3_cases' %}active{% endif %}">
-            <i data-lucide="folder-kanban"></i>
-            <span>Fraud Cases</span>
-        </a>
+                <a href="/module2/reports" class="nav-item {% if active_page == 'm2_reports' %}active{% endif %}" {% if active_page == 'm2_reports' %}aria-current="page"{% endif %}>
+                    <i data-lucide="file-warning"></i>
+                    <span>Fraud Reports</span>
+                </a>
 
-        <a href="/module3/investigation-progress"
-           class="nav-item {% if active_page == 'm3_progress' %}active{% endif %}">
-            <i data-lucide="clipboard-list"></i>
-            <span>Case Progress</span>
-        </a>
-    </div>
+                <a href="/module2/categories" class="nav-item {% if active_page == 'm2_categories' %}active{% endif %}" {% if active_page == 'm2_categories' %}aria-current="page"{% endif %}>
+                    <i data-lucide="tags"></i>
+                    <span>Fraud Categories</span>
+                </a>
+            </div>
 
-    <!-- MODULE 4 -->
-    <div class="nav-group module-four">
-        <div class="nav-label">
-            <span class="module-index">04</span>
-            EVIDENCE MANAGEMENT
-        </div>
+            <!-- MODULE 3 -->
+            <div class="nav-group module-three">
+                <div class="nav-label">
+                    <span class="module-index">03</span>
+                    CASE MANAGEMENT
+                </div>
 
-        <a href="/manage/evidence-types"
-           class="nav-item {% if active_page == 'evidence_types' %}active{% endif %}">
-            <i data-lucide="tags"></i>
-            <span>Evidence Types</span>
-        </a>
+                <a href="/module3/cases" class="nav-item {% if active_page == 'm3_cases' %}active{% endif %}" {% if active_page == 'm3_cases' %}aria-current="page"{% endif %}>
+                    <i data-lucide="folder-kanban"></i>
+                    <span>Fraud Cases</span>
+                </a>
 
-        <a href="/manage/evidence"
-           class="nav-item {% if active_page == 'evidence' %}active{% endif %}">
-            <i data-lucide="paperclip"></i>
-            <span>Evidence Records</span>
-        </a>
-    </div>
+                <a href="/module3/investigation-progress" class="nav-item {% if active_page == 'm3_progress' %}active{% endif %}" {% if active_page == 'm3_progress' %}aria-current="page"{% endif %}>
+                    <i data-lucide="clipboard-list"></i>
+                    <span>Case Progress</span>
+                </a>
+            </div>
 
-    <!-- MODULE 5 -->
-    <div class="nav-group module-five">
-        <div class="nav-label">
-            <span class="module-index">05</span>
-            ANALYTICS & MONITORING
-        </div>
+            <!-- MODULE 4 -->
+            <div class="nav-group module-four">
+                <div class="nav-label">
+                    <span class="module-index">04</span>
+                    EVIDENCE MANAGEMENT
+                </div>
 
-        <a href="/module5/analytics"
-           class="nav-item {% if active_page == 'm5_analytics' %}active{% endif %}">
-            <i data-lucide="chart-column"></i>
-            <span>Fraud Analytics</span>
-        </a>
+                <a href="/manage/evidence-types" class="nav-item {% if active_page == 'evidence_types' %}active{% endif %}" {% if active_page == 'evidence_types' %}aria-current="page"{% endif %}>
+                    <i data-lucide="layers"></i>
+                    <span>Evidence Types</span>
+                </a>
 
-        <a href="/module5/fraud-analysis"
-           class="nav-item {% if active_page == 'm5_analysis' %}active{% endif %}">
-            <i data-lucide="chart-no-axes-combined"></i>
-            <span>Fraud Analysis</span>
-        </a>
+                <a href="/manage/evidence" class="nav-item {% if active_page == 'evidence' %}active{% endif %}" {% if active_page == 'evidence' %}aria-current="page"{% endif %}>
+                    <i data-lucide="paperclip"></i>
+                    <span>Evidence Records</span>
+                </a>
+            </div>
 
-        <a href="/module5/notifications"
-           class="nav-item {% if active_page == 'm5_alerts' %}active{% endif %}">
-            <i data-lucide="bell-ring"></i>
-            <span>Alert Management</span>
-        </a>
-    </div>
+            <!-- MODULE 5 -->
+            <div class="nav-group module-five">
+                <div class="nav-label">
+                    <span class="module-index">05</span>
+                    ANALYTICS &amp; ALERTS
+                </div>
 
-    {% endif %}
+                <a href="/module5/analytics" class="nav-item {% if active_page == 'm5_analytics' %}active{% endif %}" {% if active_page == 'm5_analytics' %}aria-current="page"{% endif %}>
+                    <i data-lucide="chart-column"></i>
+                    <span>Fraud Analytics</span>
+                </a>
 
-</nav>
+                <a href="/module5/fraud-analysis" class="nav-item {% if active_page == 'm5_analysis' %}active{% endif %}" {% if active_page == 'm5_analysis' %}aria-current="page"{% endif %}>
+                    <i data-lucide="chart-no-axes-combined"></i>
+                    <span>Fraud Analysis</span>
+                </a>
+
+                <a href="/module5/notifications" class="nav-item {% if active_page == 'm5_alerts' %}active{% endif %}" {% if active_page == 'm5_alerts' %}aria-current="page"{% endif %}>
+                    <i data-lucide="bell-ring"></i>
+                    <span>Alert Management</span>
+                </a>
+            </div>
+            {% endif %}
+        </nav>
 
         <div class="sidebar-bottom">
-
-            <a href="/profile" class="nav-item {% if active_page == 'profile' %}active{% endif %}">
+            <a href="/profile" class="nav-item {% if active_page == 'profile' %}active{% endif %}" {% if active_page == 'profile' %}aria-current="page"{% endif %}>
                 <i data-lucide="user-circle"></i>
                 <span>My Profile</span>
             </a>
 
             <form action="/logout" method="POST" style="margin:0;">
-                <button type="submit" class="nav-item logout" style="width:100%;background:none;border:none;cursor:pointer;text-align:left;">
+                <button type="submit" class="nav-item logout" style="width:100%;background:none;border:none;cursor:pointer;text-align:left;font-family:inherit;">
                     <i data-lucide="log-out"></i>
                     <span>Logout</span>
                 </button>
             </form>
 
             <div class="sidebar-footer">
-                <div class="avatar">{{ initials }}</div>
+                <div class="avatar" aria-hidden="true">{{ initials }}</div>
                 <div style="min-width:0;">
                     <strong style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ user.full_name if user else "Guest" }}</strong>
                     <small>{{ role | replace("_", " ") | title }}</small>
@@ -195,24 +218,81 @@
     </aside>
 
     <!-- MAIN CONTENT -->
-    <main class="main-content">
+    <main class="main-content" id="mainContent">
         <header class="topbar">
-            <div>
-                <div class="breadcrumb">FraudShieldMY / <strong>{% block breadcrumb %}Dashboard{% endblock %}</strong></div>
-                <h1>{% block page_title %}Dashboard{% endblock %}</h1>
-                <p>{% block page_subtitle %}Online scam monitoring, verification and evidence management.{% endblock %}</p>
+            <div style="display:flex;align-items:flex-start;gap:12px;min-width:0;">
+                <button type="button" class="mobile-menu-btn" id="mobileMenuBtn" aria-label="Open navigation menu" aria-controls="appSidebar" aria-expanded="false">
+                    <i data-lucide="menu"></i>
+                </button>
+                <div style="min-width:0;">
+                    <div class="breadcrumb">FraudShieldMY / <strong>{% block breadcrumb %}Dashboard{% endblock %}</strong></div>
+                    <h1>{% block page_title %}Dashboard{% endblock %}</h1>
+                    <p>{% block page_subtitle %}Online scam reporting, verification, investigation, evidence and analytics.{% endblock %}</p>
+                </div>
             </div>
 
             <div class="topbar-right">
                 <a href="/" class="btn btn-secondary btn-sm" title="Return to public homepage">
                     <i data-lucide="home"></i> Main Page
                 </a>
-                <div class="system-status">
-                    <span class="status-dot"></span>
-                    <span>System Online</span>
+
+                <div class="system-status" title="Authenticated session active">
+                    <span class="status-dot" aria-hidden="true"></span>
+                    <span>Online</span>
                 </div>
+
                 <div class="live-clock" id="liveClock"></div>
-                <a href="/profile" class="top-avatar" title="My Profile" style="text-decoration:none;">{{ initials }}</a>
+
+                <!-- NOTIFICATION BELL -->
+                <div class="dropdown-wrap">
+                    <button type="button" class="notif-bell-btn" id="notifBellBtn" data-dropdown-toggle aria-label="Notifications" aria-expanded="false" aria-controls="notifDropdownPanel">
+                        <i data-lucide="bell"></i>
+                        <span class="notif-count-badge" id="topbarNotifBadge" hidden>0</span>
+                    </button>
+                    <div class="dropdown-panel" id="notifDropdownPanel" role="region" aria-label="Notifications panel">
+                        <div class="dropdown-header">
+                            <strong>Notifications</strong>
+                            {% if role in ["ADMIN", "INVESTIGATOR"] %}
+                                <a href="/module5/notifications">Manage all</a>
+                            {% endif %}
+                        </div>
+                        <div class="dropdown-list" id="topbarNotifList">
+                            {% if role in ["ADMIN", "INVESTIGATOR"] %}
+                                <div class="loading-state" style="padding:20px;"><div class="spinner"></div>Loading alerts...</div>
+                            {% else %}
+                                <div class="empty-state" style="padding:22px 16px;">
+                                    <p style="font-size:13px;">Personal report notifications will appear here once the approved notification update is applied.</p>
+                                </div>
+                            {% endif %}
+                        </div>
+                        {% if role in ["ADMIN", "INVESTIGATOR"] %}
+                        <div class="dropdown-footer">
+                            <a href="/module5/notifications">Open Notification Centre &rarr;</a>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- PROFILE DROPDOWN -->
+                <div class="dropdown-wrap">
+                    <button type="button" class="top-avatar" data-dropdown-toggle aria-label="Account menu" aria-expanded="false" aria-controls="profileDropdownPanel" style="border:none;cursor:pointer;">
+                        {{ initials }}
+                    </button>
+                    <div class="dropdown-panel profile-dropdown" id="profileDropdownPanel" role="menu">
+                        <div class="dropdown-header" style="display:block;">
+                            <strong style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ user.full_name if user else "Guest" }}</strong>
+                            <small style="color:#64748B;font-size:12px;">{{ role | replace("_", " ") | title }}</small>
+                        </div>
+                        <a href="{{ dashboard_href }}" class="profile-menu-item" role="menuitem"><i data-lucide="layout-dashboard"></i> Dashboard</a>
+                        <a href="/profile" class="profile-menu-item" role="menuitem"><i data-lucide="user-circle"></i> My Profile</a>
+                        <a href="/" class="profile-menu-item" role="menuitem"><i data-lucide="home"></i> Public Main Page</a>
+                        <form action="/logout" method="POST" style="margin:0;border-top:1px solid #E2E8F0;">
+                            <button type="submit" class="profile-menu-item danger" role="menuitem">
+                                <i data-lucide="log-out"></i> Logout
+                            </button>
+                        </form>
+                    </div>
+                </div>
             </div>
         </header>
 
@@ -220,13 +300,54 @@
 
         <footer class="page-footer">
             <span>&copy; 2026 FraudShieldMY &middot; Universiti Teknikal Malaysia Melaka (UTeM)</span>
-            <span>Module 1 (Sara) &amp; Module 4 (Idham) &middot; Oracle Database</span>
+            <span>5 Integrated Modules &middot; Oracle &middot; MySQL &middot; SQL Server &middot; PostgreSQL</span>
         </footer>
     </main>
 </div>
 
-<div id="toastContainer" class="toast-container"></div>
+<div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="false"></div>
 <script src="/static/js/main.js"></script>
+{% if role in ["ADMIN", "INVESTIGATOR"] %}
+<script>
+document.addEventListener("DOMContentLoaded", async () => {
+    const badge = document.getElementById("topbarNotifBadge");
+    const list = document.getElementById("topbarNotifList");
+    if (!badge || !list) return;
+    try {
+        const res = await fetch("/module5/api/notifications", { credentials: "same-origin" });
+        if (!res.ok) {
+            list.innerHTML = '<div class="empty-state" style="padding:20px 16px;">Unable to load alerts right now.</div>';
+            return;
+        }
+        const data = await res.json();
+        const unread = Number(data.unread_alerts || 0);
+        if (unread > 0) {
+            badge.textContent = unread > 99 ? "99+" : String(unread);
+            badge.hidden = false;
+        } else {
+            badge.hidden = true;
+        }
+        const items = (data.alerts || []).slice(0, 5);
+        if (!items.length) {
+            list.innerHTML = '<div class="empty-state" style="padding:22px 16px;">No notifications available.</div>';
+            return;
+        }
+        list.innerHTML = items.map(item => `
+            <a href="/module5/notifications" class="notif-dropdown-item ${String(item.status).toLowerCase() === 'unread' ? 'unread' : ''}">
+                <div class="notif-title">${FS.escapeHtml(item.notif_type || "Fraud Alert")}</div>
+                <div class="notif-desc">${FS.escapeHtml(item.description || "")}</div>
+                <div class="notif-meta">
+                    <span>Report #${FS.escapeHtml(item.report_id)}</span>
+                    <span>${FS.escapeHtml(item.date_created || "")}</span>
+                </div>
+            </a>
+        `).join("");
+    } catch (_) {
+        list.innerHTML = '<div class="empty-state" style="padding:20px 16px;">Notifications temporarily unavailable.</div>';
+    }
+});
+</script>
+{% endif %}
 {% block scripts %}{% endblock %}
 </body>
 </html>

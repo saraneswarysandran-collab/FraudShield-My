@@ -1,22 +1,34 @@
 {% extends "base_app.html" %}
 {% block breadcrumb %}Admin Dashboard{% endblock %}
 {% block page_title %}Admin Dashboard{% endblock %}
-{% block page_subtitle %}Live Oracle overview for Module 1 (User &amp; Fraud Risk) and Module 4 (Evidence Management).{% endblock %}
+{% block page_subtitle %}Live cross-module overview across Oracle, MySQL, SQL Server, and PostgreSQL.{% endblock %}
+
+{% macro mode_badge(mode, db_label, badge_id) -%}
+    {% if mode == "live" %}
+        <span class="live-badge" id="{{ badge_id }}" data-db="{{ db_label }}" data-mode="live">{{ db_label }} &middot; Live</span>
+    {% elif mode == "auto" %}
+        <span class="live-badge" id="{{ badge_id }}" data-db="{{ db_label }}" data-mode="auto">{{ db_label }} &middot; Auto</span>
+    {% else %}
+        <span class="demo-badge" id="{{ badge_id }}" data-db="{{ db_label }}" data-mode="demo">Demo</span>
+    {% endif %}
+{%- endmacro %}
 
 {% block content %}
+{% set m = module_modes if module_modes is defined else {'m1': 'live', 'm2': 'demo', 'm3': 'demo', 'm4': 'live', 'm5': 'demo'} %}
+
 <section class="welcome-banner">
     <div>
-        <span class="welcome-tag">ADMINISTRATOR PANEL</span>
-        <h2>Welcome back, {{ user.full_name }}!</h2>
-        <p>Central FraudShieldMY console connecting all five project modules.</p>
+        <span class="welcome-tag">ADMINISTRATOR CONSOLE</span>
+        <h2>Welcome back, {{ user.full_name }}</h2>
+        <p>Central FraudShieldMY platform monitoring all five integrated fraud-management modules and four database engines.</p>
     </div>
-    <div class="welcome-icon"><i data-lucide="shield-check"></i></div>
+    <div class="welcome-icon" aria-hidden="true"><i data-lucide="shield-check"></i></div>
 </section>
 
 <section class="section-heading">
     <div>
         <h2>All FraudShieldMY Modules</h2>
-        <p>Direct access to integrated modules across the four-database architecture</p>
+        <p>Direct access reflecting actual configured data modes</p>
     </div>
 </section>
 
@@ -24,56 +36,56 @@
     <a href="/manage/users" class="module-hub-card">
         <div class="module-hub-top">
             <div class="stat-icon blue"><i data-lucide="users"></i></div>
-            <span class="live-badge">Oracle</span>
+            {{ mode_badge(m.m1, "Oracle", "m1HubBadge") }}
         </div>
         <h4>1. User Management &amp; Fraud Risk</h4>
-        <small>Sara &middot; Users, Staff, Entities &amp; Requests</small>
+        <small>Users, Staff, Entities &amp; Requests</small>
     </a>
 
-    <div class="module-hub-card disabled" aria-disabled="true">
+    <a href="/module2/reports" class="module-hub-card">
         <div class="module-hub-top">
             <div class="stat-icon amber"><i data-lucide="file-warning"></i></div>
-            <span class="module-pending-tag">Pending</span>
+            {{ mode_badge(m.m2, "MySQL", "m2HubBadge") }}
         </div>
         <h4>2. Fraud Incident Reporting</h4>
-        <small>Adlina &middot; MySQL (Pending Integration)</small>
-    </div>
+        <small>Reports &amp; Fraud Categories</small>
+    </a>
 
     <a href="/module3/cases" class="module-hub-card">
         <div class="module-hub-top">
             <div class="stat-icon violet"><i data-lucide="folder-kanban"></i></div>
-            <span class="demo-badge">Demo</span>
+            {{ mode_badge(m.m3, "SQL Server", "m3HubBadge") }}
         </div>
         <h4>3. Case &amp; Investigation</h4>
-        <small>Syu &middot; SQL Server (Demo Mode)</small>
+        <small>Cases, Assignments &amp; Progress</small>
     </a>
 
     <a href="/manage/evidence" class="module-hub-card">
         <div class="module-hub-top">
             <div class="stat-icon" style="background:#CCFBF1;color:#0F766E;"><i data-lucide="paperclip"></i></div>
-            <span class="live-badge">Oracle</span>
+            {{ mode_badge(m.m4, "Oracle", "m4HubBadge") }}
         </div>
         <h4>4. Evidence Management</h4>
-        <small>Sara / Idham &middot; Types &amp; Uploads</small>
+        <small>Evidence Types &amp; Secure Files</small>
     </a>
 
     <a href="/module5/analytics" class="module-hub-card">
         <div class="module-hub-top">
             <div class="stat-icon red"><i data-lucide="chart-column"></i></div>
-            <span class="demo-badge">Demo</span>
+            {{ mode_badge(m.m5, "PostgreSQL", "m5HubBadge") }}
         </div>
         <h4>5. Fraud Analytics &amp; Alerts</h4>
-        <small>Airel &middot; PostgreSQL (Demo Mode)</small>
+        <small>Analytics, Analysis &amp; Alerts</small>
     </a>
 </section>
 
 <section class="section-heading">
     <div>
-        <h2>Live System Overview</h2>
-        <p>Counts loaded directly from Oracle Database</p>
+        <h2>System Overview</h2>
+        <p>Live counts queried directly from each module&rsquo;s backend API</p>
     </div>
     <button class="btn btn-secondary btn-sm" id="refreshStatsBtn" type="button">
-        <i data-lucide="refresh-cw"></i> Refresh
+        <i data-lucide="refresh-cw"></i> Refresh Data
     </button>
 </section>
 
@@ -81,22 +93,70 @@
     <div class="stat-card">
         <div class="stat-top"><span>Registered Users</span><div class="stat-icon blue"><i data-lucide="users"></i></div></div>
         <h2 id="statUsers">&mdash;</h2>
-        <p class="stat-note" id="statActiveUsers">Loading active accounts...</p>
+        <p class="stat-note" id="statActiveUsers">Oracle USER_ACCOUNT</p>
     </div>
     <div class="stat-card">
-        <div class="stat-top"><span>Staff Accounts</span><div class="stat-icon violet"><i data-lucide="user-cog"></i></div></div>
+        <div class="stat-top"><span>Staff / Investigators</span><div class="stat-icon violet"><i data-lucide="user-cog"></i></div></div>
         <h2 id="statStaff">&mdash;</h2>
         <p class="stat-note" id="statStaffBreakdown">Admins &amp; Investigators</p>
     </div>
     <div class="stat-card">
-        <div class="stat-top"><span>Pending Verifications</span><div class="stat-icon amber"><i data-lucide="clock"></i></div></div>
-        <h2 id="statPending">&mdash;</h2>
-        <p class="stat-note" id="statTotalReq">Awaiting review</p>
+        <div class="stat-top"><span>Fraud Reports</span><div class="stat-icon amber"><i data-lucide="file-warning"></i></div></div>
+        <h2 id="statReports">&mdash;</h2>
+        <p class="stat-note" id="statPendingReports">Loading MySQL reports...</p>
     </div>
     <div class="stat-card">
-        <div class="stat-top"><span>Evidence Records</span><div class="stat-icon red"><i data-lucide="paperclip"></i></div></div>
+        <div class="stat-top"><span>Investigation Cases</span><div class="stat-icon violet"><i data-lucide="folder-kanban"></i></div></div>
+        <h2 id="statCases">&mdash;</h2>
+        <p class="stat-note" id="statCaseBreakdown">Loading SQL Server cases...</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Evidence Records</span><div class="stat-icon" style="background:#CCFBF1;color:#0F766E;"><i data-lucide="paperclip"></i></div></div>
         <h2 id="statEvidence">&mdash;</h2>
-        <p class="stat-note" id="statEvTypes">Across evidence categories</p>
+        <p class="stat-note" id="statEvTypes">Oracle EVIDENCE</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Notifications</span><div class="stat-icon red"><i data-lucide="bell-ring"></i></div></div>
+        <h2 id="statNotifs">&mdash;</h2>
+        <p class="stat-note" id="statUnreadNotifs">Loading PostgreSQL alerts...</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Pending Verifications</span><div class="stat-icon amber"><i data-lucide="clock"></i></div></div>
+        <h2 id="statPending">&mdash;</h2>
+        <p class="stat-note" id="statTotalReq">Oracle VERIFICATION_REQUEST</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>High / Critical Risk</span><div class="stat-icon red"><i data-lucide="alert-triangle"></i></div></div>
+        <h2 id="statHighRisk">&mdash;</h2>
+        <p class="stat-note" id="statSuspiciousTotal">Suspicious entities flagged</p>
+    </div>
+</section>
+
+<section class="content-grid">
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h3>Case &amp; Report Status Overview</h3>
+                <p>Live distribution from MySQL reports and SQL Server cases</p>
+            </div>
+            <a href="/module5/analytics" class="view-all">Full analytics &rarr;</a>
+        </div>
+        <div class="m5-chart-box" id="statusChartBox">
+            <canvas id="adminStatusChart" aria-label="Case and Report Status Chart"></canvas>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h3>Four-Database Health</h3>
+                <p>Live connectivity status across all four database engines</p>
+            </div>
+            <button class="btn btn-secondary btn-sm" id="checkDbBtn" type="button">Check DBs</button>
+        </div>
+        <div id="dbHealthList" class="category-list">
+            <div class="loading-state"><div class="spinner"></div>Checking database health...</div>
+        </div>
     </div>
 </section>
 
@@ -117,13 +177,17 @@
     <div class="panel">
         <div class="panel-header">
             <div>
-                <h3>Four-Database Health</h3>
-                <p>Live connectivity status across team modules</p>
+                <h3>Quick Administrative Actions</h3>
+                <p>Jump directly to key management tasks</p>
             </div>
-            <button class="btn btn-secondary btn-sm" id="checkDbBtn" type="button">Check DBs</button>
         </div>
-        <div id="dbHealthList" class="category-list">
-            <div class="empty-state" style="padding:20px;">Click <strong>Check DBs</strong> to test Oracle, MySQL, PostgreSQL, and SQL Server.</div>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">
+            <a href="/manage/users" class="btn btn-primary" style="justify-content:flex-start;"><i data-lucide="users"></i> Manage Users</a>
+            <a href="/manage/staff" class="btn btn-secondary" style="justify-content:flex-start;"><i data-lucide="user-cog"></i> Manage Staff</a>
+            <a href="/module2/reports" class="btn btn-secondary" style="justify-content:flex-start;"><i data-lucide="file-warning"></i> Fraud Reports</a>
+            <a href="/module3/cases/new" class="btn btn-secondary" style="justify-content:flex-start;"><i data-lucide="folder-plus"></i> New Case</a>
+            <a href="/manage/evidence" class="btn btn-secondary" style="justify-content:flex-start;"><i data-lucide="paperclip"></i> Evidence Files</a>
+            <a href="/module5/notifications" class="btn btn-secondary" style="justify-content:flex-start;"><i data-lucide="bell-ring"></i> Alert Centre</a>
         </div>
     </div>
 </section>
@@ -131,38 +195,121 @@
 <section class="panel reports-panel">
     <div class="panel-header">
         <div>
-            <h3>Recent Verification Requests</h3>
-            <p>Latest submitted verification requests in Oracle</p>
+            <h3>Recent Fraud Reports</h3>
+            <p>Latest submitted reports from Module 2 (MySQL)</p>
         </div>
-        <a href="/manage/verifications" class="view-all">View all requests &rarr;</a>
+        <a href="/module2/reports" class="view-all">View all reports &rarr;</a>
     </div>
-    <div class="table-wrapper" id="recentVerifications">
-        <div class="loading-state"><div class="spinner"></div>Loading verification requests...</div>
+    <div class="table-wrapper" id="recentReports">
+        <div class="loading-state"><div class="spinner"></div>Loading fraud reports...</div>
+    </div>
+</section>
+
+<section class="content-grid">
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h3>Recent Verification Requests</h3>
+                <p>Latest records in Oracle VERIFICATION_REQUEST</p>
+            </div>
+            <a href="/manage/verifications" class="view-all">View all &rarr;</a>
+        </div>
+        <div class="table-wrapper" id="recentVerifications">
+            <div class="loading-state"><div class="spinner"></div>Loading verification requests...</div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <div>
+                <h3>Recent Alerts &amp; Notifications</h3>
+                <p>Latest entries from Module 5 (PostgreSQL)</p>
+            </div>
+            <a href="/module5/notifications" class="view-all">Open centre &rarr;</a>
+        </div>
+        <div id="recentAlerts">
+            <div class="loading-state"><div class="spinner"></div>Loading notifications...</div>
+        </div>
     </div>
 </section>
 {% endblock %}
 
 {% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script>
+let adminChart = null;
+
+function renderStatusChart(reportCounts, caseCounts) {
+    const canvas = document.getElementById("adminStatusChart");
+    if (!canvas || !window.Chart) return;
+    if (adminChart) adminChart.destroy();
+    const labels = ["Pending Reports", "Verified/Other Reports", "Open/Pending Cases", "In Progress Cases", "Closed/Completed Cases"];
+    const values = [
+        reportCounts.pending,
+        reportCounts.other,
+        caseCounts.open,
+        caseCounts.inProgress,
+        caseCounts.completed,
+    ];
+    adminChart = new Chart(canvas, {
+        type: "bar",
+        data: {
+            labels,
+            datasets: [{
+                label: "Records",
+                data: values,
+                backgroundColor: ["#F59E0B", "#2563EB", "#8B5CF6", "#0EA5E9", "#16A34A"],
+                borderRadius: 6,
+            }],
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                y: { beginAtZero: true, ticks: { precision: 0 } },
+                x: { ticks: { font: { size: 11 } } },
+            },
+        },
+    });
+}
+
 async function loadAdminDashboard() {
-    try {
-        const stats = await FS.apiFetch("/api/dashboard/stats");
-        document.getElementById("statUsers").textContent = stats.total_users;
-        document.getElementById("statActiveUsers").textContent = `${stats.active_users} active accounts`;
-        document.getElementById("statStaff").textContent = stats.total_staff;
-        document.getElementById("statStaffBreakdown").textContent = `${stats.admins} admins · ${stats.investigators} investigators`;
-        document.getElementById("statPending").textContent = stats.pending_requests;
-        document.getElementById("statTotalReq").textContent = `${stats.total_requests} total requests`;
-        document.getElementById("statEvidence").textContent = stats.total_evidence;
-        document.getElementById("statEvTypes").textContent = `${stats.total_evidence_types} evidence types`;
+    const reportCounts = { pending: 0, other: 0 };
+    const caseCounts = { open: 0, inProgress: 0, completed: 0 };
+
+    const [oracleStats, m2Data, m3Data, m5Data, verifData] = await Promise.allSettled([
+        FS.apiFetch("/api/dashboard/stats"),
+        FS.apiFetch("/module2/api/reports"),
+        FS.apiFetch("/module3/api/cases"),
+        FS.apiFetch("/module5/api/notifications"),
+        FS.apiFetch("/verification-requests"),
+    ]);
+
+    // 1. Oracle core stats
+    if (oracleStats.status === "fulfilled") {
+        const s = oracleStats.value;
+        document.getElementById("statUsers").textContent = s.total_users;
+        document.getElementById("statActiveUsers").textContent = `${s.active_users} active accounts`;
+        document.getElementById("statStaff").textContent = s.total_staff;
+        document.getElementById("statStaffBreakdown").textContent = `${s.admins} admins · ${s.investigators} investigators`;
+        document.getElementById("statPending").textContent = s.pending_requests;
+        document.getElementById("statTotalReq").textContent = `${s.total_requests} total requests`;
+        document.getElementById("statEvidence").textContent = s.total_evidence;
+        document.getElementById("statEvTypes").textContent = `${s.total_evidence_types} evidence types`;
+        document.getElementById("statHighRisk").textContent = s.high_risk_entities;
+        document.getElementById("statSuspiciousTotal").textContent = `${s.total_suspicious} total suspicious entities`;
 
         const breakdown = document.getElementById("entityBreakdown");
-        if (!stats.suspicious_by_type.length) {
-            breakdown.innerHTML = '<div class="empty-state" style="padding:18px;">No suspicious entities recorded yet.</div>';
+        if (!s.suspicious_by_type || !s.suspicious_by_type.length) {
+            breakdown.innerHTML = FS.renderEmptyState({
+                title: "No suspicious entities recorded",
+                message: "Add suspicious phone numbers, bank accounts, or websites in Module 1.",
+            });
         } else {
-            const total = stats.total_suspicious || 1;
+            const total = s.total_suspicious || 1;
             const colors = ["fill-blue", "fill-violet", "fill-cyan", "fill-amber", "fill-green"];
-            breakdown.innerHTML = stats.suspicious_by_type.map((row, idx) => {
+            breakdown.innerHTML = s.suspicious_by_type.map((row, idx) => {
                 const pct = Math.round((row.count / total) * 100);
                 return `
                     <div class="category-row">
@@ -176,70 +323,171 @@ async function loadAdminDashboard() {
                     </div>`;
             }).join("");
         }
-    } catch (err) {
-        FS.toast(err.message, "error");
+    } else {
+        document.getElementById("entityBreakdown").innerHTML = FS.renderErrorState({
+            message: oracleStats.reason?.message || "Unable to load Oracle statistics.",
+        });
     }
 
-    try {
-        const reqs = await FS.apiFetch("/verification-requests");
-        const container = document.getElementById("recentVerifications");
-        const rows = (reqs.records || []).slice(0, 6);
-        if (!rows.length) {
-            container.innerHTML = '<div class="empty-state">No verification requests submitted yet.</div>';
-            return;
-        }
-        container.innerHTML = `
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>Request ID</th>
-                        <th>Report ID (MySQL)</th>
-                        <th>Assigned Staff</th>
-                        <th>Status</th>
-                        <th>Verified Date</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${rows.map(r => `
+    // 2. Module 2 Fraud Reports (MySQL)
+    const reportsBox = document.getElementById("recentReports");
+    if (m2Data.status === "fulfilled") {
+        const reports = m2Data.value.fraud_reports || m2Data.value.records || m2Data.value.reports || [];
+        const pending = reports.filter(r => String(r.report_status || "").toLowerCase() === "pending").length;
+        reportCounts.pending = pending;
+        reportCounts.other = reports.length - pending;
+        document.getElementById("statReports").textContent = reports.length;
+        document.getElementById("statPendingReports").textContent = `${pending} pending · ${m2Data.value.data_source || "live"}`;
+        if (!reports.length) {
+            reportsBox.innerHTML = FS.renderEmptyState({ title: "No fraud reports yet", message: "Submitted reports will appear here." });
+        } else {
+            reportsBox.innerHTML = `
+                <table class="data-table">
+                    <thead>
                         <tr>
-                            <td class="id-cell">#VR-${r.request_id}</td>
-                            <td>#${FS.escapeHtml(r.report_id)}</td>
-                            <td>${FS.escapeHtml(r.staff_name || `Staff #${r.staff_id}`)}</td>
-                            <td>${FS.statusPill(r.request_status)}</td>
-                            <td>${FS.formatDateTime(r.verified_date)}</td>
-                        </tr>`).join("")}
-                </tbody>
-            </table>`;
-    } catch (err) {
-        document.getElementById("recentVerifications").innerHTML =
-            `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+                            <th>Report ID</th>
+                            <th>Title</th>
+                            <th>Category</th>
+                            <th>Incident Date</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${reports.slice(0, 5).map(r => `
+                            <tr>
+                                <td class="id-cell">#${FS.escapeHtml(r.report_id)}</td>
+                                <td class="wrap-cell">${FS.escapeHtml(r.report_title || "Untitled Report")}</td>
+                                <td>${FS.escapeHtml(r.type_name || "Type #" + r.fraud_type_id)}</td>
+                                <td>${FS.formatDate(r.incident_date)}</td>
+                                <td>${FS.statusPill(r.report_status || "Pending")}</td>
+                            </tr>`).join("")}
+                    </tbody>
+                </table>`;
+        }
+    } else {
+        document.getElementById("statPendingReports").textContent = "Unavailable";
+        reportsBox.innerHTML = FS.renderErrorState({ message: m2Data.reason?.message || "Unable to load Module 2 reports." });
     }
+
+    // 3. Module 3 Investigation Cases (SQL Server)
+    if (m3Data.status === "fulfilled") {
+        const cases = m3Data.value.cases || [];
+        cases.forEach(c => {
+            const st = String(c.STATUS || c.caseStatus || "").toLowerCase();
+            if (st.includes("close") || st.includes("complete")) caseCounts.completed++;
+            else if (st.includes("progress") || st.includes("investigat")) caseCounts.inProgress++;
+            else caseCounts.open++;
+        });
+        document.getElementById("statCases").textContent = cases.length;
+        document.getElementById("statCaseBreakdown").textContent = `${caseCounts.open + caseCounts.inProgress} active · ${caseCounts.completed} completed`;
+    } else {
+        document.getElementById("statCaseBreakdown").textContent = "Unavailable";
+    }
+
+    renderStatusChart(reportCounts, caseCounts);
+
+    // 4. Module 5 Notifications (PostgreSQL)
+    const alertsBox = document.getElementById("recentAlerts");
+    if (m5Data.status === "fulfilled") {
+        const d = m5Data.value;
+        document.getElementById("statNotifs").textContent = d.total_alerts ?? 0;
+        document.getElementById("statUnreadNotifs").textContent = `${d.unread_alerts ?? 0} unread · ${d.resolved_alerts ?? 0} resolved`;
+        const items = (d.alerts || []).slice(0, 5);
+        if (!items.length) {
+            alertsBox.innerHTML = FS.renderEmptyState({ title: "No notifications", message: "No fraud alerts are recorded yet." });
+        } else {
+            alertsBox.innerHTML = items.map(item => `
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:11px 0;border-bottom:1px solid #F1F5F9;">
+                    <div style="min-width:0;">
+                        <strong style="font-size:13.5px;color:#0F172A;">${FS.escapeHtml(item.notif_type)}</strong>
+                        <small style="display:block;font-size:12.5px;color:#475569;margin-top:2px;">${FS.escapeHtml(item.description)}</small>
+                        <small style="display:block;font-size:11.5px;color:#64748B;margin-top:2px;">Report #${FS.escapeHtml(item.report_id)} &middot; ${FS.escapeHtml(item.date_created)}</small>
+                    </div>
+                    ${FS.statusPill(item.status)}
+                </div>`).join("");
+        }
+    } else {
+        document.getElementById("statUnreadNotifs").textContent = "Unavailable";
+        alertsBox.innerHTML = FS.renderErrorState({ message: m5Data.reason?.message || "Unable to load Module 5 notifications." });
+    }
+
+    // 5. Recent Verification Requests (Oracle)
+    const reqBox = document.getElementById("recentVerifications");
+    if (verifData.status === "fulfilled") {
+        const rows = (verifData.value.records || []).slice(0, 5);
+        if (!rows.length) {
+            reqBox.innerHTML = FS.renderEmptyState({ title: "No verification requests", message: "Requests submitted in Module 1 will appear here." });
+        } else {
+            reqBox.innerHTML = `
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>Request ID</th>
+                            <th>Report ID</th>
+                            <th>Staff</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${rows.map(r => `
+                            <tr>
+                                <td class="id-cell">#VR-${r.request_id}</td>
+                                <td>#${FS.escapeHtml(r.report_id)}</td>
+                                <td>${FS.escapeHtml(r.staff_name || "Staff #" + r.staff_id)}</td>
+                                <td>${FS.statusPill(r.request_status)}</td>
+                            </tr>`).join("")}
+                    </tbody>
+                </table>`;
+        }
+    } else {
+        reqBox.innerHTML = FS.renderErrorState({ message: verifData.reason?.message || "Unable to load verification requests." });
+    }
+
+    FS.refreshIcons();
 }
 
 async function checkAllDatabases() {
     const el = document.getElementById("dbHealthList");
+    const btn = document.getElementById("checkDbBtn");
+    FS.setButtonLoading(btn, true, "Checking...");
     el.innerHTML = '<div class="loading-state"><div class="spinner"></div>Checking all 4 databases...</div>';
     try {
         const data = await FS.apiFetch("/db/health/all");
-        el.innerHTML = Object.entries(data.databases || {}).map(([name, info]) => {
+        const dbs = data.databases || {};
+        el.innerHTML = Object.entries(dbs).map(([name, info]) => {
             const ok = info.status === "Connected";
             return `
-                <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid #E2E8F0;border-radius:8px;background:#F8FAFC;">
-                    <div>
-                        <strong style="font-size:12px;">${FS.escapeHtml(name)}</strong>
-                        <small style="display:block;font-size:10.5px;color:#64748B;">${FS.escapeHtml(info.message)}</small>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 13px;border:1px solid #E2E8F0;border-radius:9px;background:#F8FAFC;">
+                    <div style="min-width:0;">
+                        <strong style="font-size:13.5px;color:#0F172A;">${FS.escapeHtml(name)}</strong>
+                        <small style="display:block;font-size:12px;color:#64748B;">${FS.escapeHtml(info.message)}</small>
                     </div>
                     <span class="pill ${ok ? 'pill-green' : 'pill-red'}">${FS.escapeHtml(info.status)}</span>
                 </div>`;
         }).join("");
+        // Sync Module Hub badges with actual live DB connectivity
+        document.querySelectorAll("[data-db][data-mode]").forEach((badge) => {
+            if (badge.dataset.mode === "demo") return;
+            const info = dbs[badge.dataset.db];
+            if (!info) return;
+            const ok = info.status === "Connected";
+            badge.className = ok ? "live-badge" : "pill pill-red";
+            badge.textContent = ok ? `${badge.dataset.db} · Connected` : `${badge.dataset.db} · Offline`;
+        });
     } catch (err) {
-        el.innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+        el.innerHTML = FS.renderErrorState({ message: err.message });
+    } finally {
+        FS.setButtonLoading(btn, false);
     }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
     loadAdminDashboard();
-    document.getElementById("refreshStatsBtn").addEventListener("click", loadAdminDashboard);
+    checkAllDatabases();
+    document.getElementById("refreshStatsBtn").addEventListener("click", () => {
+        loadAdminDashboard();
+        checkAllDatabases();
+    });
     document.getElementById("checkDbBtn").addEventListener("click", checkAllDatabases);
 });
 </script>

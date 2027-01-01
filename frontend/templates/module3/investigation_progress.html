@@ -1,7 +1,7 @@
 {% extends "base_app.html" %}
 {% block breadcrumb %}Module 3 / Investigation Progress{% endblock %}
-{% block page_title %}Investigation Progress (Module 3){% endblock %}
-{% block page_subtitle %}Track investigation activities, updates, and task completion &middot; Syu (SQL Server){% endblock %}
+{% block page_title %}Investigation Progress Logs{% endblock %}
+{% block page_subtitle %}Track, add, update, and complete investigation activities in SQL Server.{% endblock %}
 
 {% block content %}
 {% if data_source == "demo" %}
@@ -15,9 +15,21 @@
     </div>
     <span class="demo-badge">Demo Data</span>
 </div>
+{% elif data_source == "unavailable" %}
+<div class="info-banner red" role="alert">
+    <i data-lucide="alert-triangle"></i>
+    <div>
+        <strong>SQL Server Database Unavailable.</strong>
+        {{ mode_note or "Unable to reach the live SQL Server database right now." }}
+    </div>
+</div>
+{% else %}
+<div style="margin-bottom:16px;display:flex;justify-content:flex-end;">
+    <span class="live-badge">SQL Server &middot; Live</span>
+</div>
 {% endif %}
 
-<section class="stats-grid">
+<section class="stats-grid" aria-label="Progress summary">
     <div class="stat-card">
         <div class="stat-top"><span>Total Activities</span><div class="stat-icon blue"><i data-lucide="clipboard-list"></i></div></div>
         <h2>{{ total_activities }}</h2>
@@ -29,7 +41,7 @@
         <p class="stat-note">Currently ongoing</p>
     </div>
     <div class="stat-card">
-        <div class="stat-top"><span>Completed</span><div class="stat-icon" style="background:#DCFCE7;color:#16A34A;"><i data-lucide="check-circle"></i></div></div>
+        <div class="stat-top"><span>Completed</span><div class="stat-icon" style="background:#DCFCE7;color:#15803D;"><i data-lucide="check-circle-2"></i></div></div>
         <h2>{{ completed_activities }}</h2>
         <p class="stat-note">Finished activities</p>
     </div>
@@ -43,37 +55,52 @@
 <section class="panel">
     <div class="toolbar">
         <div class="toolbar-filters">
-            <input type="search" id="activitySearch" placeholder="Search case ID or activity...">
+            <label for="activitySearch" class="sr-only">Search activities</label>
+            <input type="search" id="activitySearch" placeholder="Search case ID, investigator, or activity...">
+            <label for="activityStatusFilter" class="sr-only">Filter activity status</label>
             <select id="activityStatusFilter" aria-label="Filter activity status">
                 <option value="">All Statuses</option>
                 <option value="Pending">Pending</option>
                 <option value="In Progress">In Progress</option>
                 <option value="Completed">Completed</option>
             </select>
+            <button type="button" class="btn btn-secondary btn-sm" id="progResetBtn">Clear</button>
+            <span class="record-count" id="progCount">{{ total_activities }} log{{ '' if total_activities == 1 else 's' }}</span>
         </div>
-        <a href="/module3/cases" class="btn btn-secondary">
-            <i data-lucide="arrow-left"></i> Back to Cases
-        </a>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a href="/module3/cases" class="btn btn-secondary">
+                <i data-lucide="arrow-left"></i> Back to Cases
+            </a>
+            <button type="button" class="btn btn-primary" id="addProgBtn">
+                <i data-lucide="plus"></i> Add Progress Update
+            </button>
+        </div>
     </div>
 
     <div class="table-wrapper">
         <table class="data-table" id="activitiesTable">
             <thead>
                 <tr>
-                    <th>Activity ID</th>
-                    <th>Case ID</th>
+                    <th class="sortable" data-sort="id" tabindex="0" role="button">Activity ID <span class="sort-indicator">&#8597;</span></th>
+                    <th class="sortable" data-sort="caseId" tabindex="0" role="button">Case ID <span class="sort-indicator">&#8597;</span></th>
                     <th>Activity Description</th>
                     <th>Investigator</th>
-                    <th>Activity Date</th>
-                    <th>Status</th>
+                    <th class="sortable" data-sort="date" tabindex="0" role="button">Activity Date <span class="sort-indicator">&#8597;</span></th>
+                    <th class="sortable" data-sort="status" tabindex="0" role="button">Status <span class="sort-indicator">&#8597;</span></th>
+                    <th>Actions</th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody id="progTbody">
                 {% for activity in activities | default([], true) %}
                 {% set st = (activity.STATUS or '') | lower %}
-                <tr>
-                    <td class="id-cell">{{ activity.ACTIVITY_ID }}</td>
-                    <td><a href="/module3/cases/{{ activity.CASE_ID }}" style="color:#2563EB;font-weight:600;text-decoration:none;">{{ activity.CASE_ID }}</a></td>
+                <tr data-id="{{ activity.ACTIVITY_ID }}"
+                    data-case-id="{{ activity.CASE_ID }}"
+                    data-desc="{{ activity.ACTIVITY_DESCRIPTION | default('', true) }}"
+                    data-inv="{{ activity.INVESTIGATOR | default('Unassigned', true) }}"
+                    data-date="{{ activity.ACTIVITY_DATE | default('', true) }}"
+                    data-status="{{ activity.STATUS | default('Pending', true) }}">
+                    <td class="id-cell">#{{ activity.ACTIVITY_ID }}</td>
+                    <td><a href="/module3/cases/{{ activity.CASE_ID }}" style="color:#2563EB;font-weight:600;text-decoration:none;">#{{ activity.CASE_ID }}</a></td>
                     <td class="wrap-cell">{{ activity.ACTIVITY_DESCRIPTION }}</td>
                     <td>{{ activity.INVESTIGATOR | default('Unassigned', true) }}</td>
                     <td>{{ activity.ACTIVITY_DATE }}</td>
@@ -82,18 +109,239 @@
                             {{ activity.STATUS }}
                         </span>
                     </td>
+                    <td>
+                        <div class="action-group">
+                            <button type="button" class="btn-icon" title="Edit update" aria-label="Edit activity {{ activity.ACTIVITY_ID }}" onclick="openEditProg(this)"><i data-lucide="pencil"></i></button>
+                            <button type="button" class="btn-icon danger" title="Delete update" aria-label="Delete activity {{ activity.ACTIVITY_ID }}" onclick="deleteProg({{ activity.ACTIVITY_ID | tojson }})"><i data-lucide="trash-2"></i></button>
+                        </div>
+                    </td>
                 </tr>
                 {% else %}
-                <tr>
-                    <td colspan="6" class="empty-state">No investigation activities recorded yet.</td>
+                <tr data-empty="true">
+                    <td colspan="7" class="empty-state">No investigation activities recorded yet.</td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
+    <div class="table-footer" id="progPagination" hidden></div>
 </section>
+
+<!-- ADD / EDIT PROGRESS MODAL -->
+<div class="modal-backdrop" id="progModal">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+            <h3 id="progModalTitle">Add Investigation Progress</h3>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="progModal">&times;</button>
+        </div>
+        <form id="progForm" class="app-form" novalidate>
+            <div class="modal-body">
+                <input type="hidden" id="editProgId">
+                <div class="field">
+                    <label for="progCaseId">Case <span class="req">*</span></label>
+                    <select id="progCaseId" required>
+                        <option value="">Select case...</option>
+                    </select>
+                </div>
+                <div class="form-row">
+                    <div class="field">
+                        <label for="progDate">Date <span class="req">*</span></label>
+                        <input type="date" id="progDate" required>
+                    </div>
+                    <div class="field">
+                        <label for="progStatus">Status <span class="req">*</span></label>
+                        <select id="progStatus" required>
+                            <option value="Pending">Pending</option>
+                            <option value="In Progress">In Progress</option>
+                            <option value="Completed">Completed</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="progDesc">Activity Description <span class="req">*</span></label>
+                    <textarea id="progDesc" required placeholder="Describe what action was taken..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal="progModal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="saveProgBtn">Save Update</button>
+            </div>
+        </form>
+    </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
-<script src="/static/module3/js/module.js"></script>
+<script src="/static/js/validation.js"></script>
+<script>
+const P_PAGE_SIZE = 10;
+let pPage = 1;
+let pSortKey = "id";
+let pSortDir = "desc";
+
+function applyProgFilters() {
+    const q = document.getElementById("activitySearch").value.trim().toLowerCase();
+    const st = document.getElementById("activityStatusFilter").value.toLowerCase();
+    const rows = Array.from(document.querySelectorAll("#progTbody tr[data-id]"));
+    if (!rows.length) return;
+
+    const matched = rows.filter(tr => {
+        const text = [tr.dataset.id, tr.dataset.caseId, tr.dataset.desc, tr.dataset.inv, tr.dataset.status].join(" ").toLowerCase();
+        return (!q || text.includes(q)) && (!st || tr.dataset.status.toLowerCase() === st);
+    });
+
+    const mult = pSortDir === "desc" ? -1 : 1;
+    matched.sort((a, b) => String(a.dataset[pSortKey] || "").localeCompare(
+        String(b.dataset[pSortKey] || ""), undefined, { numeric: true, sensitivity: "base" }
+    ) * mult);
+
+    const tbody = document.getElementById("progTbody");
+    const pager = document.getElementById("progPagination");
+    document.getElementById("progCount").textContent = `${matched.length} log${matched.length === 1 ? "" : "s"}`;
+
+    rows.forEach(tr => { tr.hidden = true; });
+    const oldEmpty = tbody.querySelector("tr[data-js-empty]");
+    if (oldEmpty) oldEmpty.remove();
+
+    if (!matched.length) {
+        const tr = document.createElement("tr");
+        tr.dataset.jsEmpty = "true";
+        tr.innerHTML = '<td colspan="7" class="empty-state">No progress logs match your search or filter.</td>';
+        tbody.appendChild(tr);
+        pager.hidden = true;
+        pager.innerHTML = "";
+        return;
+    }
+
+    const totalPages = Math.max(1, Math.ceil(matched.length / P_PAGE_SIZE));
+    pPage = Math.max(1, Math.min(pPage, totalPages));
+    const start = (pPage - 1) * P_PAGE_SIZE;
+    const end = start + P_PAGE_SIZE;
+    matched.forEach((tr, idx) => {
+        tbody.appendChild(tr);
+        tr.hidden = idx < start || idx >= end;
+    });
+
+    pager.hidden = false;
+    FS.renderPagination(pager, {
+        page: pPage,
+        pageSize: P_PAGE_SIZE,
+        total: matched.length,
+        onPageChange: (next) => { pPage = next; applyProgFilters(); },
+    });
+}
+
+async function loadCasesForSelect(selectedId = "") {
+    const sel = document.getElementById("progCaseId");
+    try {
+        const res = await FS.apiFetch("/module3/api/cases");
+        sel.innerHTML = '<option value="">Select case...</option>' +
+            (res.cases || []).map(c => `<option value="${FS.escapeHtml(c.CASE_ID)}" ${String(c.CASE_ID) === String(selectedId) ? "selected" : ""}>#${FS.escapeHtml(c.CASE_ID)} — ${FS.escapeHtml(c.CASE_TITLE)}</option>`).join("");
+    } catch (err) {
+        FS.toast(err.message, "error");
+    }
+}
+
+async function openCreateProg() {
+    document.getElementById("progForm").reset();
+    document.getElementById("editProgId").value = "";
+    document.getElementById("progModalTitle").textContent = "Add Investigation Progress";
+    document.getElementById("progDate").value = new Date().toISOString().slice(0, 10);
+    FS.openModal("progModal");
+    await loadCasesForSelect();
+}
+
+async function openEditProg(btn) {
+    const tr = btn.closest("tr");
+    if (!tr) return;
+    document.getElementById("editProgId").value = tr.dataset.id;
+    document.getElementById("progModalTitle").textContent = `Edit Activity #${tr.dataset.id}`;
+    document.getElementById("progDesc").value = tr.dataset.desc || "";
+    document.getElementById("progDate").value = (tr.dataset.date || "").slice(0, 10);
+    document.getElementById("progStatus").value = tr.dataset.status || "Pending";
+    FS.openModal("progModal");
+    await loadCasesForSelect(tr.dataset.caseId);
+}
+
+function deleteProg(id) {
+    FS.confirmAction({
+        title: "Delete Investigation Activity",
+        message: `Are you sure you want to delete activity #${id}?`,
+        confirmText: "Delete",
+        danger: true,
+        onConfirm: async () => {
+            try {
+                await FS.apiFetch(`/module3/api/investigation-progress/${encodeURIComponent(id)}`, { method: "DELETE" });
+                FS.toast("Activity deleted.", "success");
+                setTimeout(() => window.location.reload(), 550);
+            } catch (err) {
+                FS.toast(err.message, "error");
+            }
+        },
+    });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    document.getElementById("activitySearch").addEventListener("input", () => { pPage = 1; applyProgFilters(); });
+    document.getElementById("activityStatusFilter").addEventListener("change", () => { pPage = 1; applyProgFilters(); });
+    document.getElementById("progResetBtn").addEventListener("click", () => {
+        document.getElementById("activitySearch").value = "";
+        document.getElementById("activityStatusFilter").value = "";
+        pPage = 1;
+        applyProgFilters();
+    });
+    document.querySelectorAll("#activitiesTable th.sortable").forEach((th) => {
+        const handler = () => {
+            const key = th.getAttribute("data-sort");
+            if (pSortKey === key) pSortDir = pSortDir === "asc" ? "desc" : "asc";
+            else { pSortKey = key; pSortDir = "asc"; }
+            document.querySelectorAll("#activitiesTable th.sortable").forEach(h => h.classList.remove("sorted-asc", "sorted-desc"));
+            th.classList.add(`sorted-${pSortDir}`);
+            pPage = 1;
+            applyProgFilters();
+        };
+        th.addEventListener("click", handler);
+        th.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handler(); }
+        });
+    });
+
+    document.getElementById("addProgBtn").addEventListener("click", openCreateProg);
+    document.getElementById("progForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const caseId = parseInt(document.getElementById("progCaseId").value, 10);
+        const dt = document.getElementById("progDate").value;
+        const desc = document.getElementById("progDesc").value.trim();
+        if (!Number.isInteger(caseId) || caseId < 1) { FS.toast("Please select a valid Case.", "error"); return; }
+        if (!dt) { FS.toast("Please enter an activity date.", "error"); return; }
+        if (!desc) { FS.toast("Please describe the investigation activity.", "error"); return; }
+
+        const id = document.getElementById("editProgId").value;
+        const payload = {
+            CaseID: caseId,
+            progressDate: dt,
+            progressStatus: document.getElementById("progStatus").value,
+            progressDescription: desc,
+        };
+        const btn = document.getElementById("saveProgBtn");
+        FS.setButtonLoading(btn, true, "Saving...");
+        try {
+            if (id) {
+                await FS.apiFetch(`/module3/api/investigation-progress/${encodeURIComponent(id)}`, { method: "PUT", body: payload });
+                FS.toast("Progress update saved.", "success");
+            } else {
+                await FS.apiFetch("/module3/api/investigation-progress", { method: "POST", body: payload });
+                FS.toast("Progress update added.", "success");
+            }
+            FS.closeModal("progModal");
+            setTimeout(() => window.location.reload(), 550);
+        } catch (err) {
+            FS.toast(err.message, "error");
+            FS.setButtonLoading(btn, false);
+        }
+    });
+
+    applyProgFilters();
+});
+</script>
 {% endblock %}

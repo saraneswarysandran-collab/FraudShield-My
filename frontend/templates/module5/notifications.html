@@ -1,7 +1,7 @@
 {% extends "base_app.html" %}
 {% block breadcrumb %}Module 5 / Alert Management{% endblock %}
-{% block page_title %}Fraud Alert Management (Module 5){% endblock %}
-{% block page_subtitle %}Monitor suspicious activities and manage alerts &middot; Airel (PostgreSQL){% endblock %}
+{% block page_title %}Fraud Alert Management{% endblock %}
+{% block page_subtitle %}Monitor suspicious activity alerts and neutralized records in PostgreSQL.{% endblock %}
 
 {% block content %}
 {% if data_source == "demo" %}
@@ -15,9 +15,21 @@
     </div>
     <span class="demo-badge">Demo Data</span>
 </div>
+{% elif data_source == "unavailable" %}
+<div class="info-banner red" role="alert">
+    <i data-lucide="alert-triangle"></i>
+    <div>
+        <strong>PostgreSQL Database Unavailable.</strong>
+        {{ mode_note or "Unable to reach PostgreSQL right now. Alert data cannot be loaded." }}
+    </div>
+</div>
+{% else %}
+<div style="margin-bottom:16px;display:flex;justify-content:flex-end;">
+    <span class="live-badge">PostgreSQL &middot; Live</span>
+</div>
 {% endif %}
 
-<section class="stats-grid" style="grid-template-columns:repeat(3, minmax(0, 1fr));">
+<section class="stats-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));" aria-label="Alert summary">
     <div class="stat-card">
         <div class="stat-top"><span>Total Alerts</span><div class="stat-icon violet"><i data-lucide="bell"></i></div></div>
         <h2>{{ total_alerts }}</h2>
@@ -26,39 +38,49 @@
     <div class="stat-card">
         <div class="stat-top"><span>Unread Alerts</span><div class="stat-icon amber"><i data-lucide="alert-triangle"></i></div></div>
         <h2>{{ unread_alerts }}</h2>
-        <p class="stat-note">Require review</p>
+        <p class="stat-note">Require attention</p>
     </div>
     <div class="stat-card">
-        <div class="stat-top"><span>Resolved Alerts</span><div class="stat-icon" style="background:#DCFCE7;color:#16A34A;"><i data-lucide="check-circle"></i></div></div>
+        <div class="stat-top"><span>Resolved Alerts</span><div class="stat-icon" style="background:#DCFCE7;color:#15803D;"><i data-lucide="check-circle-2"></i></div></div>
         <h2>{{ resolved_alerts }}</h2>
         <p class="stat-note">Completed alerts</p>
     </div>
 </section>
 
-<section class="panel">
+<section class="panel" style="margin-bottom:22px;">
     <form method="GET" action="/module5/notifications" class="toolbar">
         <div class="toolbar-filters">
-            <input type="search" name="search" placeholder="Search alerts..." value="{{ search }}">
-            <select name="notif_type">
+            <label for="alertSearch" class="sr-only">Search alerts</label>
+            <input type="search" id="alertSearch" name="search" placeholder="Search alerts, report ID, or type..." value="{{ search }}">
+            <label for="alertType" class="sr-only">Filter notification type</label>
+            <select id="alertType" name="notif_type">
                 <option value="">All Notification Types</option>
                 {% for t in notification_types %}
                     <option value="{{ t }}" {% if notif_type == t %}selected{% endif %}>{{ t }}</option>
                 {% endfor %}
             </select>
-            <select name="status">
+            <label for="alertStatus" class="sr-only">Filter status</label>
+            <select id="alertStatus" name="status">
                 <option value="">All Status</option>
                 <option value="Unread" {% if status == "Unread" %}selected{% endif %}>Unread</option>
                 <option value="Read" {% if status == "Read" %}selected{% endif %}>Read</option>
                 <option value="Resolved" {% if status == "Resolved" %}selected{% endif %}>Resolved</option>
             </select>
             <button type="submit" class="btn btn-primary btn-sm"><i data-lucide="search"></i> Filter</button>
-            <a href="/module5/notifications" class="btn btn-secondary btn-sm">Reset</a>
+            <a href="/module5/notifications" class="btn btn-secondary btn-sm">Clear</a>
         </div>
-        <a href="/module5/analytics" class="btn btn-secondary btn-sm">&larr; Back to Analytics</a>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a href="/module5/analytics" class="btn btn-secondary btn-sm">&larr; Analytics</a>
+            {% if is_admin and data_source != "demo" %}
+            <button type="button" class="btn btn-primary btn-sm" id="addNotifBtn">
+                <i data-lucide="plus"></i> Create Alert
+            </button>
+            {% endif %}
+        </div>
     </form>
 
     <div class="table-wrapper">
-        <table class="data-table">
+        <table class="data-table" id="alertsTable">
             <thead>
                 <tr>
                     <th>Alert ID</th>
@@ -68,40 +90,404 @@
                     <th>Severity</th>
                     <th>Date Created</th>
                     <th>Status</th>
-                    <th>Action</th>
+                    <th>Actions</th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody id="alertsTbody">
                 {% for alert in alerts %}
-                <tr>
-                    <td class="id-cell">{{ alert.display_id }}</td>
-                    <td>{{ alert.report_id }}</td>
+                <tr data-alert-id="{{ alert.alert_id }}"
+                    data-report-id="{{ alert.report_id }}"
+                    data-type="{{ alert.notif_type }}"
+                    data-desc="{{ alert.description }}"
+                    data-severity="{{ alert.severity }}"
+                    data-date="{{ alert.date_created }}"
+                    data-status="{{ alert.status }}">
+                    <td class="id-cell">#{{ alert.display_id }}</td>
+                    <td>#{{ alert.report_id }}</td>
                     <td class="wrap-cell">{{ alert.description }}</td>
                     <td>{{ alert.notif_type }}</td>
                     <td>{{ alert.severity }}</td>
                     <td>{{ alert.date_created }}</td>
+                    <td><span class="pill m5-alert-{{ alert.status_class }}">{{ alert.status }}</span></td>
                     <td>
-                        <span class="pill m5-alert-{{ alert.status_class }}">{{ alert.status }}</span>
-                    </td>
-                    <td>
-                        {% if alert.status == "Unread" %}
-                        <form method="POST" action="/module5/notifications/{{ alert.alert_id }}/read" style="margin:0;">
-                            <button type="submit" class="btn btn-primary btn-sm">Mark as Read</button>
-                        </form>
-                        {% elif alert.status == "Read" %}
-                        <span style="font-size:11px;color:#64748B;">Awaiting Resolution</span>
-                        {% else %}
-                        <span style="font-size:11px;color:#16A34A;font-weight:600;">Completed</span>
-                        {% endif %}
+                        <div class="action-group">
+                            <button type="button" class="btn-icon" title="View alert details" aria-label="View alert {{ alert.display_id }}" onclick="viewAlertDetails(this)"><i data-lucide="eye"></i></button>
+                            {% if alert.status == "Unread" %}
+                            <form method="POST" action="/module5/notifications/{{ alert.alert_id }}/read" style="margin:0;">
+                                <button type="submit" class="btn btn-primary btn-sm">Mark Read</button>
+                            </form>
+                            {% endif %}
+                            {% if is_admin and data_source != "demo" %}
+                                {% if alert.status != "Resolved" %}
+                                <button type="button" class="btn-icon" title="Resolve alert" aria-label="Resolve alert {{ alert.display_id }}" onclick="resolveNotif({{ alert.alert_id }})"><i data-lucide="check-circle"></i></button>
+                                {% endif %}
+                                <button type="button" class="btn-icon" title="Edit alert" aria-label="Edit alert {{ alert.display_id }}" onclick="openEditNotif(this)"><i data-lucide="pencil"></i></button>
+                                <button type="button" class="btn-icon danger" title="Delete alert" aria-label="Delete alert {{ alert.display_id }}" onclick="deleteNotif({{ alert.alert_id }})"><i data-lucide="trash-2"></i></button>
+                            {% endif %}
+                        </div>
                     </td>
                 </tr>
                 {% else %}
-                <tr>
+                <tr data-empty="true">
                     <td colspan="8" class="empty-state">No alerts match your filters.</td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
+    <div class="table-footer" id="alertsPagination" hidden></div>
 </section>
+
+{% if data_source != "demo" %}
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h3>Neutralized Records (PostgreSQL <code>neutralized</code>)</h3>
+            <p>Actions recorded against verified suspicious entities</p>
+        </div>
+        {% if is_admin %}
+        <button type="button" class="btn btn-primary btn-sm" id="addNeutBtn">
+            <i data-lucide="shield-off"></i> Add Neutralized Record
+        </button>
+        {% endif %}
+    </div>
+    <div class="table-wrapper" id="neutBox">
+        <div class="loading-state"><div class="spinner"></div>Loading neutralized records...</div>
+    </div>
+</section>
+{% endif %}
+
+<!-- ALERT DETAIL MODAL -->
+<div class="modal-backdrop" id="alertDetailModal">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+            <h3>Alert Details</h3>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="alertDetailModal">&times;</button>
+        </div>
+        <div class="modal-body" id="alertDetailBody"></div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="alertDetailModal">Close</button>
+        </div>
+    </div>
+</div>
+
+{% if is_admin and data_source != "demo" %}
+<!-- CREATE / EDIT NOTIFICATION MODAL -->
+<div class="modal-backdrop" id="notifModal">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+            <h3 id="notifModalTitle">Create Fraud Alert</h3>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="notifModal">&times;</button>
+        </div>
+        <form id="notifForm" class="app-form" novalidate>
+            <div class="modal-body">
+                <input type="hidden" id="editNotifId">
+                <div class="field" id="notifReportWrap">
+                    <label for="notifReportId">Report ID (positive integer) <span class="req">*</span></label>
+                    <input type="number" id="notifReportId" min="1" required placeholder="e.g. 1">
+                </div>
+                <div class="field">
+                    <label for="notifTypeInput">Notification Type <span class="req">*</span></label>
+                    <input type="text" id="notifTypeInput" maxlength="50" required placeholder="e.g. High Risk Alert">
+                </div>
+                <div class="field">
+                    <label for="notifMessageInput">Message <span class="req">*</span></label>
+                    <textarea id="notifMessageInput" required placeholder="Clear description of this alert..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal="notifModal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="saveNotifBtn">Save Alert</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- NEUTRALIZED RECORD MODAL -->
+<div class="modal-backdrop" id="neutModal">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-header">
+            <h3 id="neutModalTitle">Add Neutralized Record</h3>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="neutModal">&times;</button>
+        </div>
+        <form id="neutForm" class="app-form" novalidate>
+            <div class="modal-body">
+                <input type="hidden" id="editNeutId">
+                <div class="form-row">
+                    <div class="field">
+                        <label for="neutNotifId">Notification ID <span class="req">*</span></label>
+                        <input type="number" id="neutNotifId" min="1" required>
+                    </div>
+                    <div class="field">
+                        <label for="neutSuspId">Suspicious ID <span class="req">*</span></label>
+                        <input type="number" id="neutSuspId" min="1" required>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="field">
+                        <label for="neutStaffId">Staff ID <span class="req">*</span></label>
+                        <input type="number" id="neutStaffId" min="1" required value="{{ user.user_id if user else '' }}">
+                    </div>
+                    <div class="field">
+                        <label for="neutCaseId">Case ID (optional)</label>
+                        <input type="number" id="neutCaseId" min="1">
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="neutAction">Action Taken <span class="req">*</span></label>
+                    <input type="text" id="neutAction" required placeholder="e.g. Account flagged and blocked">
+                </div>
+                <div class="field">
+                    <label for="neutNote">Public Note (optional)</label>
+                    <textarea id="neutNote" placeholder="Short public-safe advisory note..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal="neutModal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="saveNeutBtn">Save Record</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const M5_IS_ADMIN = {{ "true" if is_admin else "false" }};
+const M5_IS_DEMO = {{ "true" if data_source == "demo" else "false" }};
+const A_PAGE_SIZE = 10;
+let aPage = 1;
+let cachedNeut = [];
+
+function paginateAlerts() {
+    const rows = Array.from(document.querySelectorAll("#alertsTbody tr[data-alert-id]"));
+    const pager = document.getElementById("alertsPagination");
+    if (!rows.length || !pager) return;
+    const totalPages = Math.max(1, Math.ceil(rows.length / A_PAGE_SIZE));
+    aPage = Math.max(1, Math.min(aPage, totalPages));
+    const start = (aPage - 1) * A_PAGE_SIZE;
+    const end = start + A_PAGE_SIZE;
+    rows.forEach((tr, idx) => { tr.hidden = idx < start || idx >= end; });
+    pager.hidden = false;
+    FS.renderPagination(pager, {
+        page: aPage,
+        pageSize: A_PAGE_SIZE,
+        total: rows.length,
+        onPageChange: (next) => { aPage = next; paginateAlerts(); },
+    });
+}
+
+function viewAlertDetails(btn) {
+    const tr = btn.closest("tr");
+    if (!tr) return;
+    document.getElementById("alertDetailBody").innerHTML = `
+        <div class="detail-grid">
+            <div class="detail-item"><small>Alert ID</small><strong>#${FS.escapeHtml(tr.dataset.alertId)}</strong></div>
+            <div class="detail-item"><small>Report ID</small><strong>#${FS.escapeHtml(tr.dataset.reportId)}</strong></div>
+            <div class="detail-item"><small>Status</small>${FS.statusPill(tr.dataset.status)}</div>
+            <div class="detail-item"><small>Severity</small><strong>${FS.escapeHtml(tr.dataset.severity || "—")}</strong></div>
+            <div class="detail-item full"><small>Type</small><strong>${FS.escapeHtml(tr.dataset.type)}</strong></div>
+            <div class="detail-item full"><small>Description</small><span>${FS.escapeHtml(tr.dataset.desc)}</span></div>
+            <div class="detail-item full"><small>Date Created</small><span>${FS.escapeHtml(tr.dataset.date)}</span></div>
+        </div>`;
+    FS.openModal("alertDetailModal");
+}
+
+function openEditNotif(btn) {
+    const tr = btn.closest("tr");
+    if (!tr) return;
+    document.getElementById("editNotifId").value = tr.dataset.alertId;
+    document.getElementById("notifModalTitle").textContent = `Edit Alert #${tr.dataset.alertId}`;
+    document.getElementById("notifReportWrap").hidden = true;
+    document.getElementById("notifTypeInput").value = tr.dataset.type || "";
+    document.getElementById("notifMessageInput").value = tr.dataset.desc || "";
+    FS.openModal("notifModal");
+}
+
+function resolveNotif(id) {
+    FS.confirmAction({
+        title: "Resolve Alert",
+        message: `Mark alert #${id} as Resolved?`,
+        confirmText: "Resolve",
+        danger: false,
+        onConfirm: async () => {
+            try {
+                await FS.apiFetch(`/module5/api/notification-records/${id}/resolve`, { method: "POST" });
+                FS.toast("Alert resolved.", "success");
+                setTimeout(() => window.location.reload(), 550);
+            } catch (err) { FS.toast(err.message, "error"); }
+        },
+    });
+}
+
+function deleteNotif(id) {
+    FS.confirmAction({
+        title: "Delete Alert",
+        message: `Permanently delete alert #${id}?`,
+        confirmText: "Delete",
+        danger: true,
+        onConfirm: async () => {
+            try {
+                await FS.apiFetch(`/module5/api/notification-records/${id}`, { method: "DELETE" });
+                FS.toast("Alert deleted.", "success");
+                setTimeout(() => window.location.reload(), 550);
+            } catch (err) { FS.toast(err.message, "error"); }
+        },
+    });
+}
+
+async function loadNeutralized() {
+    const box = document.getElementById("neutBox");
+    if (!box) return;
+    box.innerHTML = '<div class="loading-state"><div class="spinner"></div>Loading neutralized records...</div>';
+    try {
+        cachedNeut = await FS.apiFetch("/module5/api/neutralized");
+        if (!cachedNeut.length) {
+            box.innerHTML = FS.renderEmptyState({ title: "No neutralized records yet", message: "Recorded takedowns and actions will appear here." });
+            FS.refreshIcons();
+            return;
+        }
+        box.innerHTML = `
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Notif ID</th>
+                        <th>Suspicious ID</th>
+                        <th>Case ID</th>
+                        <th>Action Taken</th>
+                        <th>Date</th>
+                        ${M5_IS_ADMIN ? "<th>Actions</th>" : ""}
+                    </tr>
+                </thead>
+                <tbody>
+                    ${cachedNeut.map(r => `
+                        <tr>
+                            <td class="id-cell">#NZ-${r.neutralizedid}</td>
+                            <td>#${r.notif_id}</td>
+                            <td>#${r.suspiciousid}</td>
+                            <td>${r.caseid ? `#${r.caseid}` : "—"}</td>
+                            <td class="wrap-cell"><strong>${FS.escapeHtml(r.action_taken)}</strong></td>
+                            <td>${FS.formatDateTime(r.neutralized_date)}</td>
+                            ${M5_IS_ADMIN ? `
+                            <td>
+                                <div class="action-group">
+                                    <button type="button" class="btn-icon danger" title="Delete" onclick="deleteNeut(${r.neutralizedid})"><i data-lucide="trash-2"></i></button>
+                                </div>
+                            </td>` : ""}
+                        </tr>`).join("")}
+                </tbody>
+            </table>`;
+        FS.refreshIcons();
+    } catch (err) {
+        box.innerHTML = FS.renderErrorState({ message: err.message });
+        FS.refreshIcons();
+    }
+}
+
+function deleteNeut(id) {
+    FS.confirmAction({
+        title: "Delete Neutralized Record",
+        message: `Delete neutralized record #NZ-${id}?`,
+        confirmText: "Delete",
+        danger: true,
+        onConfirm: async () => {
+            try {
+                await FS.apiFetch(`/module5/api/neutralized/${id}`, { method: "DELETE" });
+                FS.toast("Record deleted.", "success");
+                loadNeutralized();
+            } catch (err) { FS.toast(err.message, "error"); }
+        },
+    });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    paginateAlerts();
+    if (M5_IS_DEMO) return;
+    loadNeutralized();
+
+    document.getElementById("addNotifBtn")?.addEventListener("click", () => {
+        document.getElementById("notifForm").reset();
+        document.getElementById("editNotifId").value = "";
+        document.getElementById("notifModalTitle").textContent = "Create Fraud Alert";
+        document.getElementById("notifReportWrap").hidden = false;
+        FS.openModal("notifModal");
+    });
+
+    document.getElementById("notifForm")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const id = document.getElementById("editNotifId").value;
+        const nType = document.getElementById("notifTypeInput").value.trim();
+        const msg = document.getElementById("notifMessageInput").value.trim();
+        if (!nType || !msg) { FS.toast("Type and message are required.", "error"); return; }
+
+        const btn = document.getElementById("saveNotifBtn");
+        FS.setButtonLoading(btn, true, "Saving...");
+        try {
+            if (id) {
+                await FS.apiFetch(`/module5/api/notification-records/${id}`, {
+                    method: "PUT",
+                    body: { notif_type: nType, message: msg },
+                });
+                FS.toast("Alert updated.", "success");
+            } else {
+                const rid = parseInt(document.getElementById("notifReportId").value, 10);
+                if (!rid || rid < 1) { FS.toast("Enter a valid positive Report ID.", "error"); FS.setButtonLoading(btn, false); return; }
+                await FS.apiFetch("/module5/api/notification-records", {
+                    method: "POST",
+                    body: { reportid: rid, notif_type: nType, message: msg },
+                });
+                FS.toast("Alert created.", "success");
+            }
+            FS.closeModal("notifModal");
+            setTimeout(() => window.location.reload(), 550);
+        } catch (err) {
+            FS.toast(err.message, "error");
+            FS.setButtonLoading(btn, false);
+        }
+    });
+
+    document.getElementById("addNeutBtn")?.addEventListener("click", () => {
+        document.getElementById("neutForm").reset();
+        document.getElementById("editNeutId").value = "";
+        FS.openModal("neutModal");
+    });
+
+    document.getElementById("neutForm")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById("saveNeutBtn");
+        const notifId = parseInt(document.getElementById("neutNotifId").value, 10);
+        const suspId = parseInt(document.getElementById("neutSuspId").value, 10);
+        const staffId = parseInt(document.getElementById("neutStaffId").value, 10);
+        const caseRaw = document.getElementById("neutCaseId").value.trim();
+        const action = document.getElementById("neutAction").value.trim();
+        if (!notifId || !suspId || !staffId || !action) {
+            FS.toast("Please fill in all required fields.", "error");
+            return;
+        }
+        FS.setButtonLoading(btn, true, "Saving...");
+        try {
+            await FS.apiFetch("/module5/api/neutralized", {
+                method: "POST",
+                body: {
+                    notif_id: notifId,
+                    suspiciousid: suspId,
+                    staffid: staffId,
+                    caseid: caseRaw ? parseInt(caseRaw, 10) : null,
+                    action_taken: action,
+                    public_noted: document.getElementById("neutNote").value.trim() || null,
+                },
+            });
+            FS.toast("Neutralized record saved.", "success");
+            FS.closeModal("neutModal");
+            loadNeutralized();
+        } catch (err) {
+            FS.toast(err.message, "error");
+        } finally {
+            FS.setButtonLoading(btn, false);
+        }
+    });
+});
+</script>
 {% endblock %}

@@ -1,7 +1,7 @@
 {% extends "base_app.html" %}
 {% block breadcrumb %}Module 3 / Create Case{% endblock %}
-{% block page_title %}Create New Case (Module 3){% endblock %}
-{% block page_subtitle %}Register a new fraud investigation case &middot; Syu (SQL Server){% endblock %}
+{% block page_title %}Create New Case{% endblock %}
+{% block page_subtitle %}Open a new fraud investigation case and assign an investigator in SQL Server.{% endblock %}
 
 {% block content %}
 {% if data_source == "demo" %}
@@ -15,6 +15,14 @@
     </div>
     <span class="demo-badge">Demo Data</span>
 </div>
+{% elif data_source == "unavailable" %}
+<div class="info-banner red" role="alert">
+    <i data-lucide="alert-triangle"></i>
+    <div>
+        <strong>SQL Server Database Unavailable.</strong>
+        {{ mode_note or "Unable to load investigators from SQL Server right now." }}
+    </div>
+</div>
 {% endif %}
 
 <div style="margin-bottom:16px;">
@@ -27,26 +35,30 @@
     <div class="panel-header">
         <div>
             <h3>Case Information</h3>
-            <p>Assign an investigator and link a logical Report ID from Module 2.</p>
+            <p>Select a valid numeric Report ID from Module 2 (MySQL) and assign a SQL Server investigator.</p>
         </div>
         <i data-lucide="folder-plus"></i>
     </div>
 
-    <form id="m3CreateCaseForm" class="app-form">
+    <form id="m3CreateCaseForm" class="app-form" novalidate>
         <div class="form-row">
             <div class="field">
-                <label for="m3ReportId">Report ID (Module 2 Reference) <span class="req">*</span></label>
-                <input type="text" id="m3ReportId" required placeholder="e.g. FR004">
-                <span class="help-text">Logical reference to Adlina's MySQL fraud report.</span>
+                <label for="m3ReportSelect">Fraud Report (Module 2 Reference) <span class="req">*</span></label>
+                <select id="m3ReportSelect" style="margin-bottom:8px;">
+                    <option value="">Loading available MySQL reports...</option>
+                </select>
+                <input type="number" id="m3ReportId" min="1" step="1" required placeholder="Or enter numeric Report ID (e.g. 1)">
+                <span class="help-text" id="m3ReportHelp">Select a report above or enter its positive integer ID.</span>
             </div>
             <div class="field">
                 <label for="m3InvestigatorId">Assigned Investigator <span class="req">*</span></label>
                 <select id="m3InvestigatorId" required>
                     <option value="">Select Investigator</option>
                     {% for inv in investigators %}
-                        <option value="{{ inv.InvestigatorID }}">{{ inv.investigatorName }} ({{ inv.InvestigatorID }})</option>
+                        <option value="{{ inv.InvestigatorID }}">{{ inv.investigatorName }} (ID #{{ inv.InvestigatorID }})</option>
                     {% endfor %}
                 </select>
+                <span class="help-text">Investigators are loaded directly from SQL Server.</span>
             </div>
         </div>
 
@@ -67,18 +79,18 @@
 
         <div class="form-row">
             <div class="field">
-                <label for="m3StartDate">Investigation Start Date</label>
+                <label for="m3StartDate">Investigation Start Date (optional)</label>
                 <input type="date" id="m3StartDate">
             </div>
             <div class="field">
-                <label for="m3EndDate">Investigation End Date</label>
+                <label for="m3EndDate">Investigation End Date (optional)</label>
                 <input type="date" id="m3EndDate">
             </div>
         </div>
 
         <div class="field">
-            <label for="m3Description">Case Description</label>
-            <textarea id="m3Description" placeholder="Describe the fraud case and investigation details..."></textarea>
+            <label for="m3Description">Case Description (optional)</label>
+            <textarea id="m3Description" placeholder="Describe the fraud case and initial investigation steps..."></textarea>
         </div>
 
         <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px;">
@@ -92,28 +104,83 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/validation.js"></script>
 <script>
-document.getElementById("m3CreateCaseForm").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    const btn = document.getElementById("m3SubmitBtn");
-    btn.disabled = true;
+async function loadReportDropdown() {
+    const sel = document.getElementById("m3ReportSelect");
+    const help = document.getElementById("m3ReportHelp");
+    const numInp = document.getElementById("m3ReportId");
     try {
-        const payload = {
-            ReportID: document.getElementById("m3ReportId").value.trim(),
-            InvestigatorID: document.getElementById("m3InvestigatorId").value,
-            caseTitle: document.getElementById("m3CaseTitle").value.trim(),
-            caseStatus: document.getElementById("m3CaseStatus").value,
-            investigationStartDate: document.getElementById("m3StartDate").value || null,
-            investigationEndDate: document.getElementById("m3EndDate").value || null,
-            caseDescription: document.getElementById("m3Description").value.trim() || null,
-        };
-        const res = await FS.apiFetch("/module3/api/cases", { method: "POST", body: payload });
-        FS.toast(res.message || "Case created.", res.data_source === "demo" ? "warning" : "success");
-        setTimeout(() => { window.location.href = "/module3/cases"; }, 700);
+        const res = await FS.apiFetch("/module2/api/reports");
+        const reports = res.fraud_reports || [];
+        if (!reports.length) {
+            sel.innerHTML = '<option value="">No reports available (enter numeric ID below)</option>';
+            return;
+        }
+        sel.innerHTML = '<option value="">Select a fraud report...</option>' +
+            reports.map(r => `<option value="${Number(r.report_id)}">#FR-${r.report_id} — ${FS.escapeHtml(r.report_title)} (${FS.escapeHtml(r.report_status || "Pending")})</option>`).join("");
+        sel.addEventListener("change", () => {
+            if (sel.value) numInp.value = sel.value;
+        });
+        help.textContent = "Loaded live from Module 2 (MySQL). Selecting a report fills the numeric ID automatically.";
     } catch (err) {
-        FS.toast(err.message, "error");
-        btn.disabled = false;
+        sel.innerHTML = '<option value="">MySQL reports unavailable (enter numeric ID below)</option>';
+        help.textContent = "Could not load report dropdown from MySQL; you may still enter a valid positive Report ID manually.";
     }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    loadReportDropdown();
+
+    document.getElementById("m3CreateCaseForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const rptEl = document.getElementById("m3ReportId");
+        const invEl = document.getElementById("m3InvestigatorId");
+        const titleEl = document.getElementById("m3CaseTitle");
+        const startEl = document.getElementById("m3StartDate");
+        const endEl = document.getElementById("m3EndDate");
+        [rptEl, invEl, titleEl, endEl].forEach(el => FSValidate.clearFieldError(el));
+
+        const reportId = parseInt(rptEl.value, 10);
+        const investigatorId = parseInt(invEl.value, 10);
+
+        if (!Number.isInteger(reportId) || reportId < 1) {
+            FSValidate.setFieldError(rptEl, "Please select a report or enter a positive integer Report ID.");
+            return;
+        }
+        if (!Number.isInteger(investigatorId) || investigatorId < 1) {
+            FSValidate.setFieldError(invEl, "Please select a valid investigator.");
+            return;
+        }
+        if (!titleEl.value.trim()) {
+            FSValidate.setFieldError(titleEl, "Please enter a case title.");
+            return;
+        }
+        if (startEl.value && endEl.value && endEl.value < startEl.value) {
+            FSValidate.setFieldError(endEl, "End date cannot be earlier than start date.");
+            return;
+        }
+
+        const btn = document.getElementById("m3SubmitBtn");
+        FS.setButtonLoading(btn, true, "Creating case...");
+        try {
+            const payload = {
+                ReportID: reportId,
+                InvestigatorID: investigatorId,
+                caseTitle: titleEl.value.trim(),
+                caseStatus: document.getElementById("m3CaseStatus").value,
+                investigationStartDate: startEl.value || null,
+                investigationEndDate: endEl.value || null,
+                caseDescription: document.getElementById("m3Description").value.trim() || null,
+            };
+            const res = await FS.apiFetch("/module3/api/cases", { method: "POST", body: payload });
+            FS.toast(res.message || "Case created successfully.", res.data_source === "demo" ? "warning" : "success");
+            setTimeout(() => { window.location.href = "/module3/cases"; }, 650);
+        } catch (err) {
+            FS.toast(err.message, "error");
+            FS.setButtonLoading(btn, false);
+        }
+    });
 });
 </script>
 {% endblock %}

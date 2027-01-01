@@ -1,24 +1,45 @@
 {% extends "base_app.html" %}
-{% block breadcrumb %}Staff Management{% endblock %}
+{% block breadcrumb %}Module 1 / Staff Management{% endblock %}
 {% block page_title %}Staff Management{% endblock %}
-{% block page_subtitle %}Manage FraudShieldMY administrators and investigators in Oracle STAFF table.{% endblock %}
+{% block page_subtitle %}Manage FraudShieldMY administrators and investigators stored in the Oracle STAFF table.{% endblock %}
 
 {% block content %}
+<section class="stats-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));" aria-label="Staff summary">
+    <div class="stat-card">
+        <div class="stat-top"><span>Total Staff</span><div class="stat-icon blue"><i data-lucide="user-cog"></i></div></div>
+        <h2 id="sStatTotal">&mdash;</h2>
+        <p class="stat-note">Matching staff records</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Administrators</span><div class="stat-icon violet"><i data-lucide="shield-check"></i></div></div>
+        <h2 id="sStatAdmins">&mdash;</h2>
+        <p class="stat-note">Full system governance</p>
+    </div>
+    <div class="stat-card">
+        <div class="stat-top"><span>Investigators</span><div class="stat-icon" style="background:#CCFBF1;color:#0F766E;"><i data-lucide="search-check"></i></div></div>
+        <h2 id="sStatInvestigators">&mdash;</h2>
+        <p class="stat-note">Verification, case &amp; evidence review</p>
+    </div>
+</section>
+
 <div class="info-banner blue">
     <i data-lucide="info"></i>
-    <span>Staff records use the existing Oracle <code>STAFF</code> columns (<code>STAFF_ID</code>, <code>FULL_NAME</code>, <code>USERNAME</code>, <code>EMAIL</code>, <code>STAFF_ROLE</code>, <code>DEPARTMENT</code>, <code>POSITION</code>). Role deletion guards prevent removing yourself or the last remaining administrator.</span>
+    <span>Staff records use the existing Oracle <code>STAFF</code> columns (<code>STAFF_ID</code>, <code>FULL_NAME</code>, <code>USERNAME</code>, <code>EMAIL</code>, <code>STAFF_ROLE</code>, <code>DEPARTMENT</code>, <code>POSITION</code>). Note: <code>STAFF</code> does not have an <code>ACCOUNT_STATUS</code> column. Built-in safety checks prevent deleting yourself or the last remaining administrator.</span>
 </div>
 
 <section class="panel">
     <div class="toolbar">
         <div class="toolbar-filters">
-            <input type="search" id="staffSearch" placeholder="Search name, username, department...">
+            <label for="staffSearch" class="sr-only">Search staff</label>
+            <input type="search" id="staffSearch" placeholder="Search name, username, email, or department...">
+            <label for="staffRoleFilter" class="sr-only">Filter by role</label>
             <select id="staffRoleFilter">
                 <option value="">All Roles</option>
                 {% for r in staff_roles %}
-                    <option value="{{ r }}">{{ r }}</option>
+                    <option value="{{ r }}">{{ r | title }}</option>
                 {% endfor %}
             </select>
+            <button type="button" class="btn btn-secondary btn-sm" id="staffResetBtn">Clear</button>
             <span class="record-count" id="staffCount">0 staff</span>
         </div>
         <button class="btn btn-primary" type="button" id="addStaffBtn">
@@ -29,29 +50,45 @@
     <div class="table-wrapper" id="staffTableBox">
         <div class="loading-state"><div class="spinner"></div>Loading staff records...</div>
     </div>
+    <div class="table-footer" id="staffPagination" hidden></div>
 </section>
 
+<!-- VIEW DETAILS MODAL -->
+<div class="modal-backdrop" id="staffDetailModal">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3>Staff Account Details</h3>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="staffDetailModal">&times;</button>
+        </div>
+        <div class="modal-body" id="staffDetailBody"></div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="staffDetailModal">Close</button>
+        </div>
+    </div>
+</div>
+
+<!-- CREATE / EDIT MODAL -->
 <div class="modal-backdrop" id="staffModal">
     <div class="modal-dialog">
         <div class="modal-header">
             <h3 id="staffModalTitle">Add Staff Member</h3>
-            <button type="button" class="modal-close" data-close-modal="staffModal">&times;</button>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="staffModal">&times;</button>
         </div>
-        <form id="staffForm" class="app-form">
+        <form id="staffForm" class="app-form" novalidate>
             <div class="modal-body">
                 <input type="hidden" id="editStaffId">
                 <div class="field">
                     <label for="sFullName">Full Name <span class="req">*</span></label>
-                    <input type="text" id="sFullName" required maxlength="100">
+                    <input type="text" id="sFullName" required maxlength="100" placeholder="e.g. Amir Bin Hakim">
                 </div>
                 <div class="form-row">
                     <div class="field">
                         <label for="sUsername">Username <span class="req">*</span></label>
-                        <input type="text" id="sUsername" required minlength="3" maxlength="50">
+                        <input type="text" id="sUsername" required minlength="3" maxlength="50" placeholder="e.g. amir_hakim">
                     </div>
                     <div class="field">
                         <label for="sEmail">Email Address <span class="req">*</span></label>
-                        <input type="email" id="sEmail" required maxlength="150">
+                        <input type="email" id="sEmail" required maxlength="150" placeholder="staff@example.my">
                     </div>
                 </div>
                 <div class="form-row">
@@ -59,23 +96,26 @@
                         <label for="sRole">Staff Role <span class="req">*</span></label>
                         <select id="sRole" required>
                             {% for r in staff_roles %}
-                                <option value="{{ r }}">{{ r }}</option>
+                                <option value="{{ r }}">{{ r | title }}</option>
                             {% endfor %}
                         </select>
                     </div>
                     <div class="field">
-                        <label for="sDept">Department</label>
+                        <label for="sDept">Department (optional)</label>
                         <input type="text" id="sDept" maxlength="100" placeholder="e.g. Cyber Fraud Unit">
                     </div>
                 </div>
                 <div class="field">
-                    <label for="sPos">Position</label>
+                    <label for="sPos">Position (optional)</label>
                     <input type="text" id="sPos" maxlength="100" placeholder="e.g. Senior Investigator">
                 </div>
                 <div class="field">
                     <label for="sPassword">Password <span class="req" id="sPwReq">*</span></label>
-                    <input type="password" id="sPassword" minlength="8" maxlength="128" autocomplete="new-password">
-                    <span class="help-text" id="sPwHelp">Min 8 characters with at least one letter and one number (hashed with Argon2id).</span>
+                    <div class="password-field-wrap">
+                        <input type="password" id="sPassword" minlength="8" maxlength="128" autocomplete="new-password" style="padding-right:64px;" placeholder="Minimum 8 characters">
+                        <button type="button" class="password-toggle" data-toggle-password="sPassword">SHOW</button>
+                    </div>
+                    <span class="help-text" id="sPwHelp">Use at least 8 characters with letters and numbers (stored securely with Argon2id).</span>
                 </div>
             </div>
             <div class="modal-footer">
@@ -88,8 +128,109 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="/static/js/validation.js"></script>
 <script>
+const STAFF_PAGE_SIZE = 10;
 let cachedStaff = [];
+let staffPage = 1;
+let staffSortKey = "staff_id";
+let staffSortDir = "asc";
+
+function updateStaffStats(rows) {
+    document.getElementById("sStatTotal").textContent = rows.length;
+    document.getElementById("sStatAdmins").textContent = rows.filter(s => s.staff_role === "ADMIN").length;
+    document.getElementById("sStatInvestigators").textContent = rows.filter(s => s.staff_role === "INVESTIGATOR").length;
+}
+
+function sSortInd(key) {
+    if (staffSortKey !== key) return '<span class="sort-indicator" aria-hidden="true">&#8597;</span>';
+    return `<span class="sort-indicator" aria-hidden="true">${staffSortDir === "asc" ? "&#8593;" : "&#8595;"}</span>`;
+}
+
+function renderStaffTable() {
+    const box = document.getElementById("staffTableBox");
+    const pager = document.getElementById("staffPagination");
+    document.getElementById("staffCount").textContent = `${cachedStaff.length} staff member${cachedStaff.length === 1 ? "" : "s"}`;
+    updateStaffStats(cachedStaff);
+
+    if (!cachedStaff.length) {
+        box.innerHTML = FS.renderEmptyState({
+            title: "No staff records found",
+            message: "Try adjusting your search or role filter, or add a new staff member.",
+        });
+        pager.hidden = true;
+        pager.innerHTML = "";
+        FS.refreshIcons();
+        return;
+    }
+
+    const sorted = FS.sortRows(cachedStaff, staffSortKey, staffSortDir);
+    const paged = FS.paginate(sorted, staffPage, STAFF_PAGE_SIZE);
+    staffPage = paged.page;
+
+    const th = (key, label) => {
+        const cls = staffSortKey === key ? `sortable sorted-${staffSortDir}` : "sortable";
+        return `<th class="${cls}" data-sort="${key}" tabindex="0" role="button" aria-label="Sort by ${label}">${label} ${sSortInd(key)}</th>`;
+    };
+
+    box.innerHTML = `
+        <table class="data-table">
+            <thead>
+                <tr>
+                    ${th("staff_id", "ID")}
+                    ${th("full_name", "Full Name")}
+                    ${th("username", "Username")}
+                    ${th("email", "Email")}
+                    ${th("staff_role", "Role")}
+                    ${th("department", "Department")}
+                    <th>Position</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${paged.items.map(s => `
+                    <tr>
+                        <td class="id-cell">#${s.staff_id}</td>
+                        <td><strong>${FS.escapeHtml(s.full_name)}</strong></td>
+                        <td>${FS.escapeHtml(s.username)}</td>
+                        <td>${FS.escapeHtml(s.email)}</td>
+                        <td>${FS.statusPill(s.staff_role)}</td>
+                        <td>${FS.escapeHtml(s.department || "—")}</td>
+                        <td>${FS.escapeHtml(s.position || "—")}</td>
+                        <td>
+                            <div class="action-group">
+                                <button type="button" class="btn-icon" title="View details" aria-label="View details for staff ${s.staff_id}" onclick="viewStaff(${s.staff_id})"><i data-lucide="eye"></i></button>
+                                <button type="button" class="btn-icon" title="Edit staff" aria-label="Edit staff ${s.staff_id}" onclick="openEditStaff(${s.staff_id})"><i data-lucide="pencil"></i></button>
+                                <button type="button" class="btn-icon danger" title="Delete staff" aria-label="Delete staff ${s.staff_id}" onclick="confirmDeleteStaff(${s.staff_id})"><i data-lucide="trash-2"></i></button>
+                            </div>
+                        </td>
+                    </tr>`).join("")}
+            </tbody>
+        </table>`;
+
+    box.querySelectorAll("th.sortable").forEach((header) => {
+        const handler = () => {
+            const key = header.getAttribute("data-sort");
+            if (staffSortKey === key) staffSortDir = staffSortDir === "asc" ? "desc" : "asc";
+            else { staffSortKey = key; staffSortDir = "asc"; }
+            staffPage = 1;
+            renderStaffTable();
+        };
+        header.addEventListener("click", handler);
+        header.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); handler(); }
+        });
+    });
+
+    pager.hidden = false;
+    FS.renderPagination(pager, {
+        page: paged.page,
+        pageSize: STAFF_PAGE_SIZE,
+        total: paged.total,
+        onPageChange: (next) => { staffPage = next; renderStaffTable(); },
+    });
+    FS.refreshIcons();
+}
 
 async function loadStaff() {
     const search = document.getElementById("staffSearch").value.trim();
@@ -99,68 +240,55 @@ async function loadStaff() {
     if (role) params.set("role", role);
 
     const box = document.getElementById("staffTableBox");
-    box.innerHTML = '<div class="loading-state"><div class="spinner"></div>Loading staff...</div>';
+    box.innerHTML = '<div class="loading-state"><div class="spinner"></div>Loading staff records...</div>';
     try {
         const res = await FS.apiFetch(`/staff?${params.toString()}`);
         cachedStaff = res.records || [];
-        document.getElementById("staffCount").textContent = `${cachedStaff.length} staff`;
-        if (!cachedStaff.length) {
-            box.innerHTML = '<div class="empty-state">No staff records match your search.</div>';
-            return;
-        }
-        box.innerHTML = `
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th>ID</th>
-                        <th>Full Name</th>
-                        <th>Username</th>
-                        <th>Email</th>
-                        <th>Role</th>
-                        <th>Department</th>
-                        <th>Position</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${cachedStaff.map(s => `
-                        <tr>
-                            <td class="id-cell">#${s.staff_id}</td>
-                            <td><strong>${FS.escapeHtml(s.full_name)}</strong></td>
-                            <td>${FS.escapeHtml(s.username)}</td>
-                            <td>${FS.escapeHtml(s.email)}</td>
-                            <td>${FS.statusPill(s.staff_role)}</td>
-                            <td>${FS.escapeHtml(s.department || "—")}</td>
-                            <td>${FS.escapeHtml(s.position || "—")}</td>
-                            <td>
-                                <div class="action-group">
-                                    <button type="button" class="btn-icon" title="Edit staff" onclick="openEditStaff(${s.staff_id})"><i data-lucide="pencil"></i></button>
-                                    <button type="button" class="btn-icon danger" title="Delete staff" onclick="confirmDeleteStaff(${s.staff_id})"><i data-lucide="trash-2"></i></button>
-                                </div>
-                            </td>
-                        </tr>`).join("")}
-                </tbody>
-            </table>`;
-        FS.refreshIcons();
+        staffPage = 1;
+        renderStaffTable();
     } catch (err) {
-        box.innerHTML = `<div class="empty-state">${FS.escapeHtml(err.message)}</div>`;
+        box.innerHTML = FS.renderErrorState({ message: err.message });
+        document.getElementById("staffPagination").hidden = true;
         FS.toast(err.message, "error");
+        FS.refreshIcons();
     }
+}
+
+function viewStaff(id) {
+    const s = cachedStaff.find(item => item.staff_id === id);
+    if (!s) return;
+    document.getElementById("staffDetailBody").innerHTML = `
+        <div class="detail-grid">
+            <div class="detail-item"><small>Staff ID</small><strong>#${s.staff_id}</strong></div>
+            <div class="detail-item"><small>Role</small>${FS.statusPill(s.staff_role)}</div>
+            <div class="detail-item full"><small>Full Name</small><strong>${FS.escapeHtml(s.full_name)}</strong></div>
+            <div class="detail-item"><small>Username</small><strong>${FS.escapeHtml(s.username)}</strong></div>
+            <div class="detail-item"><small>Email Address</small><strong>${FS.escapeHtml(s.email)}</strong></div>
+            <div class="detail-item"><small>Department</small><strong>${FS.escapeHtml(s.department || "Not specified")}</strong></div>
+            <div class="detail-item"><small>Position</small><strong>${FS.escapeHtml(s.position || "Not specified")}</strong></div>
+        </div>`;
+    FS.openModal("staffDetailModal");
+}
+
+function clearStaffErrors() {
+    ["sFullName", "sUsername", "sEmail", "sPassword"].forEach(id => FSValidate.clearFieldError(document.getElementById(id)));
 }
 
 function openCreateStaff() {
     document.getElementById("staffForm").reset();
+    clearStaffErrors();
     document.getElementById("editStaffId").value = "";
     document.getElementById("staffModalTitle").textContent = "Add Staff Member";
     document.getElementById("sPassword").required = true;
     document.getElementById("sPwReq").hidden = false;
-    document.getElementById("sPwHelp").textContent = "Min 8 characters with at least one letter and one number (hashed with Argon2id).";
+    document.getElementById("sPwHelp").textContent = "Use at least 8 characters with letters and numbers (stored securely with Argon2id).";
     FS.openModal("staffModal");
 }
 
 function openEditStaff(id) {
     const s = cachedStaff.find(item => item.staff_id === id);
     if (!s) return;
+    clearStaffErrors();
     document.getElementById("editStaffId").value = s.staff_id;
     document.getElementById("staffModalTitle").textContent = `Edit Staff #${s.staff_id}`;
     document.getElementById("sFullName").value = s.full_name || "";
@@ -198,20 +326,33 @@ function confirmDeleteStaff(id) {
 
 document.getElementById("staffForm").addEventListener("submit", async (e) => {
     e.preventDefault();
+    clearStaffErrors();
     const id = document.getElementById("editStaffId").value;
-    const pw = document.getElementById("sPassword").value;
+    const fnEl = document.getElementById("sFullName");
+    const unEl = document.getElementById("sUsername");
+    const emEl = document.getElementById("sEmail");
+    const pwEl = document.getElementById("sPassword");
+
+    if (fnEl.value.trim().length < 2) { FSValidate.setFieldError(fnEl, "Enter at least 2 characters."); return; }
+    if (!FSValidate.isValidUsername(unEl.value)) { FSValidate.setFieldError(unEl, "Use 3–50 letters, numbers, dots, underscores, or hyphens."); return; }
+    if (!FSValidate.isValidEmail(emEl.value)) { FSValidate.setFieldError(emEl, "Please enter a valid email address."); return; }
+    if ((!id || pwEl.value) && !FSValidate.isStrongPassword(pwEl.value)) {
+        FSValidate.setFieldError(pwEl, "Password must be at least 8 characters with letters and numbers.");
+        return;
+    }
+
     const payload = {
-        full_name: document.getElementById("sFullName").value.trim(),
-        username: document.getElementById("sUsername").value.trim(),
-        email: document.getElementById("sEmail").value.trim(),
+        full_name: fnEl.value.trim(),
+        username: unEl.value.trim(),
+        email: emEl.value.trim(),
         staff_role: document.getElementById("sRole").value,
         department: document.getElementById("sDept").value.trim() || null,
         position: document.getElementById("sPos").value.trim() || null,
     };
-    if (pw) payload.password = pw;
+    if (pwEl.value) payload.password = pwEl.value;
 
     const btn = document.getElementById("saveStaffBtn");
-    btn.disabled = true;
+    FS.setButtonLoading(btn, true, id ? "Updating..." : "Creating...");
     try {
         if (id) {
             await FS.apiFetch(`/staff/${id}`, { method: "PUT", body: payload });
@@ -225,7 +366,7 @@ document.getElementById("staffForm").addEventListener("submit", async (e) => {
     } catch (err) {
         FS.toast(err.message, "error");
     } finally {
-        btn.disabled = false;
+        FS.setButtonLoading(btn, false);
     }
 });
 
@@ -234,9 +375,23 @@ document.addEventListener("DOMContentLoaded", () => {
     loadStaff();
     document.getElementById("addStaffBtn").addEventListener("click", openCreateStaff);
     document.getElementById("staffRoleFilter").addEventListener("change", loadStaff);
+    document.getElementById("staffResetBtn").addEventListener("click", () => {
+        document.getElementById("staffSearch").value = "";
+        document.getElementById("staffRoleFilter").value = "";
+        loadStaff();
+    });
     document.getElementById("staffSearch").addEventListener("input", () => {
         clearTimeout(staffTimer);
         staffTimer = setTimeout(loadStaff, 250);
+    });
+    document.querySelectorAll("[data-toggle-password]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const inp = document.getElementById(btn.getAttribute("data-toggle-password"));
+            if (!inp) return;
+            const show = inp.type === "password";
+            inp.type = show ? "text" : "password";
+            btn.textContent = show ? "HIDE" : "SHOW";
+        });
     });
 });
 </script>

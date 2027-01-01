@@ -1,18 +1,103 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root {
+    /* Brand & Accent Palette (Enterprise Navy / Blue SaaS) */
     --fs-navy: #0B192C;
-    --fs-navy-light: #152D4D;
+    --fs-navy-900: #0A1628;
+    --fs-navy-800: #10203A;
+    --fs-navy-light: #162E52;
     --fs-primary: #2563EB;
     --fs-primary-dark: #1D4ED8;
+    --fs-primary-soft: #EFF6FF;
+    --fs-primary-border: #BFDBFE;
+    --fs-sky: #38BDF8;
     --fs-teal: #0D9488;
+    --fs-teal-soft: #CCFBF1;
+    --fs-violet: #6D28D9;
+    --fs-violet-soft: #EDE9FE;
+
+    /* Status Colors (WCAG AA contrast) */
+    --fs-success: #15803D;
+    --fs-success-soft: #DCFCE7;
+    --fs-success-border: #86EFAC;
+    --fs-warning: #B45309;
     --fs-amber: #D97706;
-    --fs-danger: #DC2626;
-    --fs-success: #16A34A;
-    --fs-bg: #F4F7FC;
+    --fs-warning-soft: #FEF3C7;
+    --fs-warning-border: #FCD34D;
+    --fs-danger: #B91C1C;
+    --fs-danger-solid: #DC2626;
+    --fs-danger-soft: #FEE2E2;
+    --fs-danger-border: #FECACA;
+    --fs-info: #1E40AF;
+    --fs-info-soft: #DBEAFE;
+
+    /* Neutrals & Surfaces */
+    --fs-bg: #F4F6FA;
+    --fs-surface: #FFFFFF;
+    --fs-surface-alt: #F8FAFC;
+    --fs-surface-hover: #F1F5F9;
     --fs-text: #0F172A;
+    --fs-text-secondary: #334155;
     --fs-muted: #64748B;
     --fs-border: #E2E8F0;
+    --fs-border-strong: #CBD5E1;
+
+    /* Typography */
+    --fs-font: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --fs-text-xs: 12px;
+    --fs-text-sm: 13px;
+    --fs-text-base: 14px;
+    --fs-text-md: 15px;
+    --fs-text-lg: 18px;
+    --fs-text-xl: 24px;
+
+    /* Spacing, Radius & Elevation */
+    --fs-radius-sm: 6px;
+    --fs-radius: 10px;
+    --fs-radius-md: 12px;
+    --fs-radius-lg: 16px;
+    --fs-radius-full: 9999px;
+    --fs-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --fs-shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06);
+    --fs-shadow-md: 0 8px 24px rgba(15, 23, 42, 0.08);
+    --fs-shadow-lg: 0 20px 50px rgba(15, 23, 42, 0.16);
+    --fs-transition: 0.18s ease;
+}
+
+/* Global Accessibility Focus */
+:focus-visible {
+    outline: 2px solid var(--fs-primary);
+    outline-offset: 2px;
+}
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.skip-link {
+    position: absolute;
+    left: -9999px;
+    top: 8px;
+    z-index: 999;
+    background: var(--fs-navy);
+    color: #FFFFFF;
+    padding: 10px 16px;
+    border-radius: var(--fs-radius-sm);
+    font-size: var(--fs-text-sm);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.skip-link:focus {
+    left: 12px;
 }
 
 * {

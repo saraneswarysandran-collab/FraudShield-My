@@ -1,7 +1,7 @@
 {% extends "base_app.html" %}
 {% block breadcrumb %}Module 5 / Fraud Analysis{% endblock %}
-{% block page_title %}Fraud Pattern Analysis (Module 5){% endblock %}
-{% block page_subtitle %}Analyse scam categories, frequency, and reporting share &middot; Airel{% endblock %}
+{% block page_title %}Fraud Pattern Analysis{% endblock %}
+{% block page_subtitle %}Compare scam categories and inspect stored PostgreSQL analytical summaries.{% endblock %}
 
 {% block content %}
 {% if data_source == "demo" %}
@@ -15,23 +15,35 @@
     </div>
     <span class="demo-badge">Demo Data</span>
 </div>
+{% elif data_source == "unavailable" %}
+<div class="info-banner red" role="alert">
+    <i data-lucide="alert-triangle"></i>
+    <div>
+        <strong>Analytics Database Unavailable.</strong>
+        {{ mode_note or "Unable to reach MySQL or PostgreSQL right now." }}
+    </div>
+</div>
+{% else %}
+<div style="margin-bottom:16px;display:flex;justify-content:flex-end;">
+    <span class="live-badge">PostgreSQL / MySQL &middot; Live</span>
+</div>
 {% endif %}
 
-<section class="stats-grid" style="grid-template-columns:repeat(3, minmax(0, 1fr));">
+<section class="stats-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));" aria-label="Analysis summary">
     <div class="stat-card">
         <div class="stat-top"><span>Scam Categories</span><div class="stat-icon violet"><i data-lucide="database"></i></div></div>
         <h2>{{ total_categories }}</h2>
         <p class="stat-note">Categories identified</p>
     </div>
     <div class="stat-card">
-        <div class="stat-top"><span>Highest Reported Category</span><div class="stat-icon amber"><i data-lucide="trending-up"></i></div></div>
+        <div class="stat-top"><span>Most Reported Category</span><div class="stat-icon amber"><i data-lucide="trending-up"></i></div></div>
         <h2 style="font-size:18px;line-height:1.3;">{{ top_category }}</h2>
-        <p class="stat-note">Most frequently reported</p>
+        <p class="stat-note">Highest volume scam type</p>
     </div>
     <div class="stat-card">
-        <div class="stat-top"><span>Total Analysed Reports</span><div class="stat-icon" style="background:#DCFCE7;color:#16A34A;"><i data-lucide="activity"></i></div></div>
+        <div class="stat-top"><span>Total Analysed Reports</span><div class="stat-icon" style="background:#DCFCE7;color:#15803D;"><i data-lucide="activity"></i></div></div>
         <h2>{{ total_analysed }}</h2>
-        <p class="stat-note">Included in analysis</p>
+        <p class="stat-note">Included in this comparison</p>
     </div>
 </section>
 
@@ -39,17 +51,23 @@
     <div class="panel-header">
         <div>
             <h3>Scam Category Comparison</h3>
-            <p>Volume distribution across identified categories</p>
+            <p>Visual volume comparison across identified scam categories</p>
         </div>
         <a href="/module5/analytics" class="btn btn-secondary btn-sm">&larr; Back to Analytics</a>
     </div>
-    <div class="m5-chart-box"><canvas id="analysisChart"></canvas></div>
+    <div class="m5-chart-box">
+        {% if analysis_labels %}
+            <canvas id="analysisChart" aria-label="Fraud category comparison chart"></canvas>
+        {% else %}
+            <div class="empty-state">No category analysis data available.</div>
+        {% endif %}
+    </div>
 </section>
 
-<section class="panel">
+<section class="panel" style="margin-bottom:20px;">
     <div class="panel-header">
         <div>
-            <h3>Fraud Category Details</h3>
+            <h3>Fraud Category Breakdown</h3>
             <p>Percentage share and frequency classification</p>
         </div>
     </div>
@@ -59,8 +77,8 @@
                 <tr>
                     <th>Scam Category</th>
                     <th>Total Reports</th>
-                    <th>Percentage</th>
-                    <th>Severity / Frequency</th>
+                    <th>Share (%)</th>
+                    <th>Frequency Level</th>
                 </tr>
             </thead>
             <tbody>
@@ -84,14 +102,124 @@
         </table>
     </div>
 </section>
+
+{% if data_source != "demo" %}
+<div class="info-banner blue">
+    <i data-lucide="info"></i>
+    <span><strong>Data Alignment Note:</strong> Historical rows in PostgreSQL <code>fraud_analyze</code> may reference earlier <code>fraudtypeid</code> values (e.g. <code>1</code>, <code>3</code>) that differ from current live MySQL <code>fraud_type</code> IDs (<code>5</code>&ndash;<code>19</code>). These records are displayed honestly as stored without silent remapping or modification.</span>
+</div>
+
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h3>Stored Analytics Summaries (PostgreSQL <code>fraud_analyze</code>)</h3>
+            <p>Filter stored Monthly or Yearly summary records by reporting period</p>
+        </div>
+        {% if is_admin %}
+        <button type="button" class="btn btn-primary btn-sm" id="addAnRecBtn">
+            <i data-lucide="plus"></i> Add Summary Record
+        </button>
+        {% endif %}
+    </div>
+
+    <div class="toolbar">
+        <div class="toolbar-filters">
+            <label for="anPeriodFilter" class="sr-only">Filter period type</label>
+            <select id="anPeriodFilter">
+                <option value="">All Period Types</option>
+                <option value="Monthly">Monthly</option>
+                <option value="Yearly">Yearly</option>
+            </select>
+            <label for="anStartFilter" class="sr-only">Start date</label>
+            <input type="date" id="anStartFilter" title="Period start date">
+            <label for="anEndFilter" class="sr-only">End date</label>
+            <input type="date" id="anEndFilter" title="Period end date">
+            <button type="button" class="btn btn-secondary btn-sm" id="anApplyBtn">Filter</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="anResetBtn">Clear</button>
+        </div>
+    </div>
+
+    <div class="table-wrapper" id="anRecordsBox">
+        <div class="loading-state"><div class="spinner"></div>Loading stored analytics records...</div>
+    </div>
+    <div class="table-footer" id="anPagination" hidden></div>
+</section>
+{% endif %}
+
+{% if is_admin %}
+<div class="modal-backdrop" id="anModal">
+    <div class="modal-dialog">
+        <div class="modal-header">
+            <h3 id="anModalTitle">Add Stored Analytics Summary</h3>
+            <button type="button" class="modal-close" aria-label="Close dialog" data-close-modal="anModal">&times;</button>
+        </div>
+        <form id="anForm" class="app-form" novalidate>
+            <div class="modal-body">
+                <input type="hidden" id="editAnId">
+                <div class="form-row">
+                    <div class="field">
+                        <label for="anFraudTypeId">Fraud Type ID <span class="req">*</span></label>
+                        <input type="number" id="anFraudTypeId" min="1" required>
+                    </div>
+                    <div class="field">
+                        <label for="anPeriodType">Period Type <span class="req">*</span></label>
+                        <select id="anPeriodType" required>
+                            <option value="Monthly">Monthly</option>
+                            <option value="Yearly">Yearly</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="field">
+                        <label for="anStart">Period Start <span class="req">*</span></label>
+                        <input type="date" id="anStart" required>
+                    </div>
+                    <div class="field">
+                        <label for="anEnd">Period End <span class="req">*</span></label>
+                        <input type="date" id="anEnd" required>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="field">
+                        <label for="anReports">Total Reports <span class="req">*</span></label>
+                        <input type="number" id="anReports" min="0" value="0" required>
+                    </div>
+                    <div class="field">
+                        <label for="anLoss">Total Loss (RM) <span class="req">*</span></label>
+                        <input type="number" id="anLoss" min="0" step="0.01" value="0.00" required>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="field">
+                        <label for="anSusp">Total Suspicious <span class="req">*</span></label>
+                        <input type="number" id="anSusp" min="0" value="0" required>
+                    </div>
+                    <div class="field">
+                        <label for="anNeut">Total Neutralized <span class="req">*</span></label>
+                        <input type="number" id="anNeut" min="0" value="0" required>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-close-modal="anModal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="saveAnBtn">Save Summary</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="/static/js/validation.js"></script>
 <script>
+const AN_IS_ADMIN = {{ "true" if is_admin else "false" }};
+const AN_IS_DEMO = {{ "true" if data_source == "demo" else "false" }};
 const analysisLabels = {{ analysis_labels | tojson }};
 const analysisValues = {{ analysis_values | tojson }};
-if (window.Chart) {
+
+if (window.Chart && document.getElementById("analysisChart") && analysisLabels.length) {
     new Chart(document.getElementById("analysisChart"), {
         type: "bar",
         data: {
@@ -99,7 +227,7 @@ if (window.Chart) {
             datasets: [{
                 label: "Number of Reports",
                 data: analysisValues,
-                backgroundColor: ["#2563EB", "#7C3AED", "#0891B2", "#16A34A"],
+                backgroundColor: ["#2563EB", "#7C3AED", "#0891B2", "#16A34A", "#F59E0B", "#DC2626"],
                 borderRadius: 6
             }]
         },
@@ -111,5 +239,194 @@ if (window.Chart) {
         }
     });
 }
+
+let cachedAn = [];
+let anPage = 1;
+const AN_PAGE_SIZE = 10;
+
+function renderAnTable() {
+    const box = document.getElementById("anRecordsBox");
+    const pager = document.getElementById("anPagination");
+    if (!box) return;
+    if (!cachedAn.length) {
+        box.innerHTML = FS.renderEmptyState({ title: "No stored analytics records", message: "Adjust your period filter or add a summary record." });
+        pager.hidden = true;
+        pager.innerHTML = "";
+        FS.refreshIcons();
+        return;
+    }
+    const paged = FS.paginate(cachedAn, anPage, AN_PAGE_SIZE);
+    anPage = paged.page;
+    box.innerHTML = `
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Fraud Type ID</th>
+                    <th>Period</th>
+                    <th>Start</th>
+                    <th>End</th>
+                    <th>Reports</th>
+                    <th>Loss (RM)</th>
+                    <th>Suspicious</th>
+                    <th>Neutralized</th>
+                    ${AN_IS_ADMIN ? "<th>Actions</th>" : ""}
+                </tr>
+            </thead>
+            <tbody>
+                ${paged.items.map(r => `
+                    <tr>
+                        <td class="id-cell">#AN-${r.analyze_id}</td>
+                        <td>${FS.escapeHtml(r.fraudtypeid)}</td>
+                        <td>${FS.escapeHtml(r.period_type)}</td>
+                        <td>${FS.escapeHtml(r.period_start)}</td>
+                        <td>${FS.escapeHtml(r.period_end)}</td>
+                        <td>${FS.escapeHtml(r.total_report)}</td>
+                        <td>RM ${Number(r.total_loss_amount || 0).toFixed(2)}</td>
+                        <td>${FS.escapeHtml(r.total_suspicious)}</td>
+                        <td>${FS.escapeHtml(r.total_neutralized)}</td>
+                        ${AN_IS_ADMIN ? `
+                        <td>
+                            <div class="action-group">
+                                <button type="button" class="btn-icon" title="Edit" onclick="editAn(${r.analyze_id})"><i data-lucide="pencil"></i></button>
+                                <button type="button" class="btn-icon danger" title="Delete" onclick="deleteAn(${r.analyze_id})"><i data-lucide="trash-2"></i></button>
+                            </div>
+                        </td>` : ""}
+                    </tr>`).join("")}
+            </tbody>
+        </table>`;
+    pager.hidden = false;
+    FS.renderPagination(pager, {
+        page: paged.page,
+        pageSize: AN_PAGE_SIZE,
+        total: paged.total,
+        onPageChange: (next) => { anPage = next; renderAnTable(); },
+    });
+    FS.refreshIcons();
+}
+
+async function loadAnRecords() {
+    const box = document.getElementById("anRecordsBox");
+    if (!box) return;
+    const params = new URLSearchParams();
+    const pt = document.getElementById("anPeriodFilter").value;
+    const st = document.getElementById("anStartFilter").value;
+    const en = document.getElementById("anEndFilter").value;
+    if (pt) params.set("period_type", pt);
+    if ((st && !en) || (!st && en)) {
+        FS.toast("Please enter both start and end dates to filter by date range.", "warning");
+        return;
+    }
+    if (st && en) { params.set("period_start", st); params.set("period_end", en); }
+    box.innerHTML = '<div class="loading-state"><div class="spinner"></div>Loading stored analytics records...</div>';
+    try {
+        cachedAn = await FS.apiFetch(`/module5/api/analytics/records?${params.toString()}`);
+        anPage = 1;
+        renderAnTable();
+    } catch (err) {
+        box.innerHTML = FS.renderErrorState({ message: err.message });
+        document.getElementById("anPagination").hidden = true;
+        FS.refreshIcons();
+    }
+}
+
+function editAn(id) {
+    const r = cachedAn.find(x => Number(x.analyze_id) === Number(id));
+    if (!r) return;
+    document.getElementById("editAnId").value = r.analyze_id;
+    document.getElementById("anModalTitle").textContent = `Edit Summary #AN-${r.analyze_id}`;
+    document.getElementById("anFraudTypeId").value = r.fraudtypeid;
+    document.getElementById("anFraudTypeId").disabled = true;
+    document.getElementById("anPeriodType").value = r.period_type;
+    document.getElementById("anPeriodType").disabled = true;
+    document.getElementById("anStart").value = String(r.period_start).slice(0, 10);
+    document.getElementById("anStart").disabled = true;
+    document.getElementById("anEnd").value = String(r.period_end).slice(0, 10);
+    document.getElementById("anEnd").disabled = true;
+    document.getElementById("anReports").value = r.total_report;
+    document.getElementById("anLoss").value = Number(r.total_loss_amount || 0).toFixed(2);
+    document.getElementById("anSusp").value = r.total_suspicious;
+    document.getElementById("anNeut").value = r.total_neutralized;
+    FS.openModal("anModal");
+}
+
+function deleteAn(id) {
+    FS.confirmAction({
+        title: "Delete Analytics Summary",
+        message: `Delete stored analytics record #AN-${id}?`,
+        confirmText: "Delete",
+        danger: true,
+        onConfirm: async () => {
+            try {
+                await FS.apiFetch(`/module5/api/analytics/records/${id}`, { method: "DELETE" });
+                FS.toast("Summary deleted.", "success");
+                loadAnRecords();
+            } catch (err) { FS.toast(err.message, "error"); }
+        },
+    });
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    if (AN_IS_DEMO) return;
+    loadAnRecords();
+    document.getElementById("anApplyBtn")?.addEventListener("click", loadAnRecords);
+    document.getElementById("anResetBtn")?.addEventListener("click", () => {
+        document.getElementById("anPeriodFilter").value = "";
+        document.getElementById("anStartFilter").value = "";
+        document.getElementById("anEndFilter").value = "";
+        loadAnRecords();
+    });
+    document.getElementById("addAnRecBtn")?.addEventListener("click", () => {
+        document.getElementById("anForm").reset();
+        document.getElementById("editAnId").value = "";
+        document.getElementById("anModalTitle").textContent = "Add Stored Analytics Summary";
+        ["anFraudTypeId", "anPeriodType", "anStart", "anEnd"].forEach(id => { document.getElementById(id).disabled = false; });
+        FS.openModal("anModal");
+    });
+    document.getElementById("anForm")?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const id = document.getElementById("editAnId").value;
+        const btn = document.getElementById("saveAnBtn");
+        FS.setButtonLoading(btn, true, "Saving...");
+        try {
+            if (id) {
+                await FS.apiFetch(`/module5/api/analytics/records/${id}`, {
+                    method: "PUT",
+                    body: {
+                        total_report: parseInt(document.getElementById("anReports").value, 10),
+                        total_loss_amount: parseFloat(document.getElementById("anLoss").value),
+                        total_suspicious: parseInt(document.getElementById("anSusp").value, 10),
+                        total_neutralized: parseInt(document.getElementById("anNeut").value, 10),
+                    },
+                });
+                FS.toast("Summary updated.", "success");
+            } else {
+                const st = document.getElementById("anStart").value;
+                const en = document.getElementById("anEnd").value;
+                if (!st || !en || en <= st) { FS.toast("Period end date must be after start date.", "error"); FS.setButtonLoading(btn, false); return; }
+                await FS.apiFetch("/module5/api/analytics/records", {
+                    method: "POST",
+                    body: {
+                        fraudtypeid: parseInt(document.getElementById("anFraudTypeId").value, 10),
+                        period_type: document.getElementById("anPeriodType").value,
+                        period_start: st,
+                        period_end: en,
+                        total_report: parseInt(document.getElementById("anReports").value, 10),
+                        total_loss_amount: parseFloat(document.getElementById("anLoss").value),
+                        total_suspicious: parseInt(document.getElementById("anSusp").value, 10),
+                        total_neutralized: parseInt(document.getElementById("anNeut").value, 10),
+                    },
+                });
+                FS.toast("Summary created.", "success");
+            }
+            FS.closeModal("anModal");
+            loadAnRecords();
+        } catch (err) {
+            FS.toast(err.message, "error");
+        } finally {
+            FS.setButtonLoading(btn, false);
+        }
+    });
+});
 </script>
 {% endblock %}

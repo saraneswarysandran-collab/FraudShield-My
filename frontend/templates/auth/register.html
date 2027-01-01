@@ -6,6 +6,7 @@
     <title>{{ title or "Register | FraudShieldMY" }}</title>
     <link rel="stylesheet" href="{{ url_for('static', path='css/auth.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+    <script src="https://unpkg.com/lucide@latest"></script>
 </head>
 <body class="{{ accent_class or '' }}">
 
@@ -14,7 +15,7 @@
     <!-- LEFT BRANDING PANEL -->
     <section class="brand-panel">
         <div class="brand-logo">
-            <div class="shield-icon">🛡</div>
+            <div class="shield-icon" aria-hidden="true"><i data-lucide="shield-check" style="width:24px;height:24px;"></i></div>
             <span>FraudShield<strong>MY</strong></span>
         </div>
 
@@ -33,22 +34,22 @@
                 {% if portal_role == "ADMIN" %}
                     Administrator registration is strictly protected and requires a valid administrator authorisation code configured by the system owner.
                 {% elif portal_role == "INVESTIGATOR" %}
-                    Investigator accounts require an official staff registration code to manage verification queues and digital evidence records.
+                    Investigator accounts require an official staff registration code to manage verification queues, cases, and digital evidence records.
                 {% else %}
-                    Create a free public account to look up verified suspicious entities and submit fraud verification requests.
+                    Create a free public account to report online scams, check verified suspicious entities, and submit verification requests.
                 {% endif %}
             </p>
         </div>
 
         <div class="brand-bottom">
-            FRAUDSHIELDMY © 2026
+            FRAUDSHIELDMY &copy; 2026
             <span>Universiti Teknikal Malaysia Melaka (UTeM)</span>
         </div>
     </section>
 
     <!-- RIGHT REGISTRATION PANEL -->
     <section class="login-panel" style="padding-top:34px;padding-bottom:58px;">
-        <div class="login-container" style="max-width:480px;">
+        <div class="login-container" style="max-width:500px;">
             <div class="mobile-logo">FraudShield<strong>MY</strong></div>
             <a href="/" class="auth-back-link">&larr; Back to Home</a>
 
@@ -59,11 +60,11 @@
             </div>
 
             {% if error %}
-                <div class="alert alert-error">{{ error }}</div>
+                <div class="alert alert-error" role="alert">{{ error }}</div>
             {% endif %}
 
             {% if success %}
-                <div class="alert alert-success">{{ success }}</div>
+                <div class="alert alert-success" role="status">{{ success }}</div>
             {% endif %}
 
             <form action="{{ action_url }}" method="POST" data-validate-register>
@@ -78,13 +79,13 @@
                     <div class="form-group" style="margin-bottom:14px;">
                         <label for="username">Username</label>
                         <input type="text" id="username" name="username" required minlength="3" maxlength="50"
-                               placeholder="e.g. aina_rahman"
+                               placeholder="e.g. aina_rahman" autocomplete="username"
                                value="{{ form_data.username or '' }}">
                     </div>
                     <div class="form-group" style="margin-bottom:14px;">
                         <label for="email">Email Address</label>
                         <input type="email" id="email" name="email" required maxlength="150"
-                               placeholder="name@example.my"
+                               placeholder="name@example.my" autocomplete="email"
                                value="{{ form_data.email or '' }}">
                     </div>
                 </div>
@@ -93,7 +94,7 @@
                     <div class="form-group" style="margin-bottom:14px;">
                         <label for="phone_number">Phone Number (optional)</label>
                         <input type="text" id="phone_number" name="phone_number" maxlength="20"
-                               placeholder="+60 12-345 6789"
+                               placeholder="+60 12-345 6789" autocomplete="tel"
                                value="{{ form_data.phone_number or '' }}">
                     </div>
                 {% else %}
@@ -116,28 +117,44 @@
                         <label for="registration_code">
                             {% if portal_role == "ADMIN" %}Administrator{% else %}Investigator{% endif %} Registration Code
                         </label>
-                        <input type="password" id="registration_code" name="registration_code" required
-                               placeholder="Enter authorised invite code">
-                        <span class="field-hint">Public users cannot register for this role without a valid code.</span>
+                        <div class="password-field-wrap">
+                            <input type="password" id="registration_code" name="registration_code" required
+                                   placeholder="Enter authorised invite code" style="padding-right:64px;">
+                            <button type="button" class="password-toggle" data-toggle-password="registration_code">SHOW</button>
+                        </div>
+                        <span class="field-hint">Public users cannot register for this role without a valid invite code.</span>
                     </div>
                 {% endif %}
 
                 <div class="form-grid-2">
-                    <div class="form-group" style="margin-bottom:14px;">
+                    <div class="form-group" style="margin-bottom:10px;">
                         <label for="password">Password</label>
-                        <input type="password" id="password" name="password" required minlength="8" maxlength="128"
-                               placeholder="Min 8 chars (letter + number)" autocomplete="new-password">
+                        <div class="password-field-wrap">
+                            <input type="password" id="password" name="password" required minlength="8" maxlength="128"
+                                   placeholder="Min 8 chars" autocomplete="new-password"
+                                   data-password-strength="regPw" style="padding-right:64px;">
+                            <button type="button" class="password-toggle" data-toggle-password="password">SHOW</button>
+                        </div>
                     </div>
-                    <div class="form-group" style="margin-bottom:14px;">
+                    <div class="form-group" style="margin-bottom:10px;">
                         <label for="confirm_password">Confirm Password</label>
-                        <input type="password" id="confirm_password" name="confirm_password" required minlength="8" maxlength="128"
-                               placeholder="Repeat password" autocomplete="new-password">
+                        <div class="password-field-wrap">
+                            <input type="password" id="confirm_password" name="confirm_password" required minlength="8" maxlength="128"
+                                   placeholder="Repeat password" autocomplete="new-password"
+                                   style="padding-right:64px;">
+                            <button type="button" class="password-toggle" data-toggle-password="confirm_password">SHOW</button>
+                        </div>
                     </div>
+                </div>
+
+                <div class="pw-strength" style="margin-bottom:16px;">
+                    <div class="pw-strength-bar"><div class="pw-strength-fill" id="regPwFill"></div></div>
+                    <span class="pw-strength-label" id="regPwLabel">Use at least 8 characters with letters and numbers.</span>
                 </div>
 
                 <button type="submit" class="btn-login">
                     Create {{ portal_role | title }} Account
-                    <span>→</span>
+                    <span aria-hidden="true">&rarr;</span>
                 </button>
             </form>
 
@@ -145,7 +162,7 @@
                 <p>Already have an account? <a href="{{ login_url }}">Sign in here</a></p>
             </div>
 
-            <div class="portal-switch">
+            <div class="portal-switch" aria-label="Switch registration portal">
                 <a href="/register">User Sign Up</a>
                 <a href="/investigator/register">Investigator Sign Up</a>
                 <a href="/admin/register">Admin Sign Up</a>
@@ -155,6 +172,8 @@
 
 </div>
 
+<script src="/static/js/validation.js"></script>
 <script src="/static/js/auth.js"></script>
+<script>if (window.lucide) lucide.createIcons();</script>
 </body>
 </html>
