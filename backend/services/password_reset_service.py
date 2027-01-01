@@ -342,19 +342,29 @@ def validate_reset_token(raw_token: str) -> tuple[bool, str | None]:
 def consume_reset_token_and_update_password(
     raw_token: str,
     new_password: str,
-) -> tuple[bool, str]:
+    *,
+    include_role: bool = False,
+) -> tuple[bool, str] | tuple[bool, str, str | None]:
     """
     Atomically verify & consume a reset token, update PASSWORD_HASH using Argon2id,
     revoke any remaining unused tokens for the account, and invalidate existing sessions.
+
+    When include_role=True, returns (ok, message, resolved_role) where resolved_role
+    comes strictly from the owning Oracle account row (never from user input) and is
+    None on failure so redirects cannot leak account existence or role.
     """
+    def _fail(msg: str) -> tuple[bool, str] | tuple[bool, str, str | None]:
+        return (False, msg, None) if include_role else (False, msg)
+
     cleaned = (raw_token or "").strip()
     if len(cleaned) < 20 or len(cleaned) > 200:
-        return False, "This password reset link is invalid."
+        return _fail("This password reset link is invalid.")
 
     thash = hash_token(cleaned)
     now_dt = datetime.now(timezone.utc)
     now_utc = now_dt.replace(tzinfo=None)
     new_hash = hash_password(new_password)
+    resolved_role: str | None = None
 
     with oracle_cursor(commit=True) as (_, cursor):
         cursor.execute(
@@ -368,7 +378,7 @@ def consume_reset_token_and_update_password(
         row = cursor.fetchone()
         valid, err_msg = _evaluate_token_row(row)
         if not valid or row is None:
-            return False, err_msg or "This password reset link is invalid."
+            return _fail(err_msg or "This password reset link is invalid.")
 
         token_id, atype, uid, sid, _exp, _used, _rev = row
         aid = int(uid) if atype == "USER" else int(sid)
@@ -386,7 +396,7 @@ def consume_reset_token_and_update_password(
             {"now_utc": now_utc, "tid": int(token_id)},
         )
         if cursor.rowcount != 1:
-            return False, "This password reset link has already been used or expired."
+            return _fail("This password reset link has already been used or expired.")
 
         # Update password hash on the owning table
         if atype == "USER":
@@ -405,6 +415,7 @@ def consume_reset_token_and_update_password(
                 """,
                 {"now_utc": now_utc, "id": aid, "tid": int(token_id)},
             )
+            resolved_role = "USER"
         else:
             cursor.execute(
                 "UPDATE STAFF SET PASSWORD_HASH = :h WHERE STAFF_ID = :id",
@@ -412,6 +423,13 @@ def consume_reset_token_and_update_password(
             )
             if cursor.rowcount != 1:
                 raise RuntimeError("Target staff account could not be updated.")
+            cursor.execute(
+                "SELECT STAFF_ROLE FROM STAFF WHERE STAFF_ID = :id",
+                {"id": aid},
+            )
+            role_row = cursor.fetchone()
+            staff_role = str(role_row[0]).strip().upper() if role_row and role_row[0] else ""
+            resolved_role = staff_role if staff_role in ("INVESTIGATOR", "ADMIN") else "USER"
             cursor.execute(
                 """
                 UPDATE PASSWORD_RESET_TOKEN
@@ -424,4 +442,5 @@ def consume_reset_token_and_update_password(
 
     # Invalidate active sessions created prior to this completed reset
     _record_session_invalidation(atype, aid, now_dt.timestamp())
-    return True, "Your password has been reset successfully. Please sign in with your new password."
+    success_msg = "Your password has been reset successfully. Please sign in with your new password."
+    return (True, success_msg, resolved_role) if include_role else (True, success_msg)

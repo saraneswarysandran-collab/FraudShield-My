@@ -2067,5 +2067,355 @@ class TestPhase3OllamaAndBugs(unittest.TestCase):
             self.assertIn("NOT Indonesian", m_ol_ms.call_args[0][0])
 
 
+class TestEmailDeliverySecurity(unittest.TestCase):
+    def test_smtp_config_prefers_new_vars_and_supports_legacy_vars(self):
+        from backend.services.email_service import get_smtp_config, is_smtp_configured
+
+        with patch.dict(os.environ, {
+            "SMTP_HOST": "smtp.gmail.com",
+            "SMTP_PORT": "587",
+            "SMTP_USERNAME": "newuser@gmail.com",
+            "SMTP_USER": "olduser@gmail.com",
+            "SMTP_PASSWORD": "abcd efgh ijkl mnop",
+            "SMTP_FROM_EMAIL": "FraudShieldMY <newfrom@gmail.com>",
+            "SMTP_FROM": "oldfrom@gmail.com",
+            "APP_BASE_URL": "https://fraudshield.example.my/",
+        }, clear=False):
+            cfg = get_smtp_config()
+            self.assertEqual(cfg["user"], "newuser@gmail.com")
+            self.assertEqual(cfg["sender"], "FraudShieldMY <newfrom@gmail.com>")
+            self.assertEqual(cfg["password"], "abcdefghijklmnop")
+            self.assertTrue(is_smtp_configured())
+
+        # Backward compatibility with SMTP_USER / SMTP_FROM
+        with patch.dict(os.environ, {
+            "SMTP_HOST": "smtp.example.my",
+            "SMTP_PORT": "587",
+            "SMTP_USERNAME": "",
+            "SMTP_USER": "legacy@example.my",
+            "SMTP_PASSWORD": "secret-value",
+            "SMTP_FROM_EMAIL": "",
+            "SMTP_FROM": "noreply@example.my",
+            "APP_BASE_URL": "http://127.0.0.1:8002",
+        }, clear=False):
+            cfg = get_smtp_config()
+            self.assertEqual(cfg["user"], "legacy@example.my")
+            self.assertEqual(cfg["sender"], "noreply@example.my")
+            self.assertTrue(is_smtp_configured())
+
+        # Gmail requires username + password (fail closed if missing)
+        with patch.dict(os.environ, {
+            "SMTP_HOST": "smtp.gmail.com",
+            "SMTP_PORT": "587",
+            "SMTP_USERNAME": "",
+            "SMTP_USER": "",
+            "SMTP_PASSWORD": "",
+            "SMTP_FROM_EMAIL": "sender@gmail.com",
+            "APP_BASE_URL": "http://127.0.0.1:8002",
+        }, clear=False):
+            self.assertFalse(is_smtp_configured())
+
+    def test_build_reset_url_validates_base_url_and_encodes_token(self):
+        from backend.services.email_service import build_reset_url
+
+        with patch.dict(os.environ, {"APP_BASE_URL": "https://fraudshield.example.my/"}):
+            url = build_reset_url("tok+abc/def=1234567890")
+            self.assertEqual(url, "https://fraudshield.example.my/reset-password?token=tok%2Babc%2Fdef%3D1234567890")
+
+        for bad_base in (
+            "javascript:alert(1)",
+            "ftp://evil.example/reset",
+            "http://user:pass@evil.example",
+            "https://good.example?x=1",
+            "https://good.example\r\nBcc:evil@x.com",
+        ):
+            with patch.dict(os.environ, {"APP_BASE_URL": bad_base}):
+                with self.assertRaises(ValueError):
+                    build_reset_url("a" * 32)
+
+        with patch.dict(os.environ, {"APP_BASE_URL": "http://127.0.0.1:8002"}):
+            with self.assertRaises(ValueError):
+                build_reset_url("bad\r\ntoken")
+
+    def test_header_injection_and_malicious_reset_url_rejected(self):
+        from backend.services.email_service import send_password_reset_email
+
+        env = {
+            "SMTP_HOST": "smtp.example.my",
+            "SMTP_PORT": "587",
+            "SMTP_USERNAME": "mailer@example.my",
+            "SMTP_PASSWORD": "mock-password",
+            "SMTP_FROM_EMAIL": "noreply@example.my",
+            "APP_BASE_URL": "http://127.0.0.1:8002",
+        }
+        with patch.dict(os.environ, env), patch("backend.services.email_service.smtplib.SMTP") as m_smtp:
+            self.assertFalse(send_password_reset_email("victim@example.my\r\nBcc: evil@example.com", "http://127.0.0.1:8002/reset-password?token=" + "a" * 32, 20))
+            self.assertFalse(send_password_reset_email("not-an-email", "http://127.0.0.1:8002/reset-password?token=" + "a" * 32, 20))
+            self.assertFalse(send_password_reset_email("victim@example.my", "javascript:alert(1)", 20))
+            self.assertFalse(send_password_reset_email("victim@example.my", "https://evil.example/phish?token=" + "a" * 32, 20))
+            m_smtp.assert_not_called()
+
+    def test_html_email_escaping_and_content(self):
+        from backend.services.email_service import render_password_reset_email
+
+        raw_url = "https://fraudshield.example.my/reset-password?token=abc%22%3E%3Cscript%3Ealert(1)%3C/script%3E&x=1"
+        plain, html_body = render_password_reset_email(raw_url, 20)
+        self.assertIn("20 minutes", plain)
+        self.assertIn(raw_url, plain)
+        self.assertIn("FraudShield", html_body)
+        self.assertIn("Reset My Password", html_body)
+        self.assertIn("20 minutes", html_body)
+        self.assertIn("Didn&rsquo;t request this?", html_body)
+        self.assertIn("&amp;x=1", html_body)
+        self.assertNotIn("<script>", html_body)
+
+    def test_strict_tls_fail_closed_and_ssl_port_465(self):
+        import smtplib
+        from unittest.mock import MagicMock
+        from backend.services.email_service import send_password_reset_email
+
+        valid_url = "http://127.0.0.1:8002/reset-password?token=" + "z" * 32
+        base_env = {
+            "SMTP_HOST": "smtp.gmail.com",
+            "SMTP_USERNAME": "sender@gmail.com",
+            "SMTP_PASSWORD": "super-secret-app-pw",
+            "SMTP_FROM_EMAIL": "sender@gmail.com",
+            "APP_BASE_URL": "http://127.0.0.1:8002",
+        }
+
+        # Port 587 STARTTLS unsupported -> MUST fail closed (no login, no send_message!)
+        mock_srv = MagicMock()
+        mock_srv.__enter__.return_value = mock_srv
+        mock_srv.starttls.side_effect = smtplib.SMTPNotSupportedError("STARTTLS disabled")
+        with patch.dict(os.environ, {**base_env, "SMTP_PORT": "587"}), \
+             patch("backend.services.email_service.smtplib.SMTP", return_value=mock_srv):
+            self.assertFalse(send_password_reset_email("user@example.my", valid_url, 20))
+        mock_srv.login.assert_not_called()
+        mock_srv.send_message.assert_not_called()
+
+        # Port 587 STARTTLS success -> login + send_message executed
+        mock_ok = MagicMock()
+        mock_ok.__enter__.return_value = mock_ok
+        with patch.dict(os.environ, {**base_env, "SMTP_PORT": "587"}), \
+             patch("backend.services.email_service.smtplib.SMTP", return_value=mock_ok):
+            self.assertTrue(send_password_reset_email("user@example.my", valid_url, 20))
+        mock_ok.starttls.assert_called_once()
+        mock_ok.login.assert_called_once_with("sender@gmail.com", "super-secret-app-pw")
+        mock_ok.send_message.assert_called_once()
+        sent_msg = mock_ok.send_message.call_args[0][0]
+        self.assertEqual(sent_msg["To"], "user@example.my")
+        self.assertTrue(sent_msg.is_multipart())
+
+        # Port 465 uses SMTP_SSL
+        mock_ssl = MagicMock()
+        mock_ssl.__enter__.return_value = mock_ssl
+        with patch.dict(os.environ, {**base_env, "SMTP_PORT": "465"}), \
+             patch("backend.services.email_service.smtplib.SMTP_SSL", return_value=mock_ssl) as m_ssl:
+            self.assertTrue(send_password_reset_email("user@example.my", valid_url, 20))
+        m_ssl.assert_called_once()
+        mock_ssl.login.assert_called_once()
+        mock_ssl.send_message.assert_called_once()
+
+    def test_smtp_failure_never_logs_secrets_and_revokes_undelivered_token(self):
+        from contextlib import contextmanager
+        from unittest.mock import MagicMock
+        from backend.services.password_reset_service import (
+            NEUTRAL_RESET_MESSAGE,
+            request_password_reset,
+            reset_rate_limiter_state,
+        )
+
+        reset_rate_limiter_state()
+        mock_cur = MagicMock()
+        mock_cur.fetchone.return_value = (42, "victim@example.my", "ACTIVE")
+        mock_id_var = MagicMock()
+        mock_id_var.getvalue.return_value = [901]
+        mock_cur.var.return_value = mock_id_var
+        executed_sql = []
+        mock_cur.execute.side_effect = lambda sql, params=None: executed_sql.append((sql, params))
+
+        @contextmanager
+        def fake_cursor(commit=False):
+            yield MagicMock(), mock_cur
+
+        secret_pw = "ULTRA-SECRET-GMAIL-APP-PW"
+        with patch.dict(os.environ, {
+            "SMTP_HOST": "smtp.gmail.com",
+            "SMTP_PORT": "587",
+            "SMTP_USERNAME": "sender@gmail.com",
+            "SMTP_PASSWORD": secret_pw,
+            "SMTP_FROM_EMAIL": "sender@gmail.com",
+            "APP_BASE_URL": "http://127.0.0.1:8002",
+        }), patch("backend.services.password_reset_service.oracle_cursor", side_effect=fake_cursor), \
+             patch("backend.services.email_service.smtplib.SMTP", side_effect=OSError(f"boom {secret_pw}")), \
+             self.assertLogs("fraudshield.email", level="WARNING") as logs:
+            res = request_password_reset("victim@example.my", request_ip="127.0.0.1")
+
+        self.assertTrue(res["accepted"])
+        self.assertEqual(res["message"], NEUTRAL_RESET_MESSAGE)
+        joined_logs = " ".join(logs.output)
+        self.assertNotIn(secret_pw, joined_logs)
+        self.assertNotIn("victim@example.my", joined_logs)
+        self.assertNotIn("token=", joined_logs)
+        # Undelivered token 901 must be revoked via REVOKED_AT
+        self.assertTrue(
+            any("SET REVOKED_AT" in sql and (params or {}).get("tid") == 901 for sql, params in executed_sql)
+        )
+
+    def test_consume_reset_token_updates_argon2_hash_and_revokes_siblings(self):
+        from contextlib import contextmanager
+        from datetime import datetime, timedelta, timezone
+        from unittest.mock import MagicMock
+        from backend.auth.security import verify_password
+        from backend.services.password_reset_service import (
+            consume_reset_token_and_update_password,
+            is_session_invalidated_by_reset,
+            reset_rate_limiter_state,
+        )
+
+        reset_rate_limiter_state()
+        now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+        mock_cur = MagicMock()
+        mock_cur.fetchone.return_value = (77, "USER", 42, None, now_utc + timedelta(minutes=15), None, None)
+        mock_cur.rowcount = 1
+        captured = []
+        mock_cur.execute.side_effect = lambda sql, params=None: captured.append((sql, params))
+
+        @contextmanager
+        def fake_cursor(commit=False):
+            yield MagicMock(), mock_cur
+
+        before_login = (datetime.now(timezone.utc) - timedelta(seconds=10)).timestamp()
+        with patch("backend.services.password_reset_service.oracle_cursor", side_effect=fake_cursor):
+            ok, msg = consume_reset_token_and_update_password("r" * 40, "BrandNewPass99")
+
+        self.assertTrue(ok)
+        self.assertIn("reset successfully", msg.lower())
+        pw_updates = [(sql, p) for sql, p in captured if "UPDATE USER_ACCOUNT SET PASSWORD_HASH" in sql]
+        self.assertEqual(len(pw_updates), 1)
+        stored_hash = pw_updates[0][1]["h"]
+        self.assertTrue(stored_hash.startswith("$argon2"))
+        self.assertTrue(verify_password("BrandNewPass99", stored_hash))
+        self.assertTrue(any("TOKEN_ID <> :tid" in sql for sql, _ in captured))
+        self.assertTrue(is_session_invalidated_by_reset("USER", 42, before_login))
+
+    def test_consume_reset_token_staff_investigator_and_admin_branches(self):
+        from contextlib import contextmanager
+        from datetime import datetime, timedelta, timezone
+        from unittest.mock import MagicMock
+        from backend.auth.security import verify_password
+        from backend.services.password_reset_service import (
+            consume_reset_token_and_update_password,
+            is_session_invalidated_by_reset,
+            reset_rate_limiter_state,
+        )
+
+        for staff_id, staff_role, new_pw in (
+            (11, "INVESTIGATOR", "InvNewStrong99"),
+            (12, "ADMIN", "AdmNewStrong99"),
+        ):
+            reset_rate_limiter_state()
+            now_utc = datetime.now(timezone.utc).replace(tzinfo=None)
+            mock_cur = MagicMock()
+            mock_cur.rowcount = 1
+            captured = []
+
+            def fake_exec(sql, params=None, _sid=staff_id, _role=staff_role):
+                captured.append((sql, params))
+                if "FROM PASSWORD_RESET_TOKEN" in sql:
+                    mock_cur.fetchone.return_value = (
+                        88, "STAFF", None, _sid, now_utc + timedelta(minutes=15), None, None
+                    )
+                elif "SELECT STAFF_ROLE FROM STAFF" in sql:
+                    mock_cur.fetchone.return_value = (_role,)
+
+            mock_cur.execute.side_effect = fake_exec
+
+            @contextmanager
+            def fake_cursor(commit=False):
+                yield MagicMock(), mock_cur
+
+            before_login = (datetime.now(timezone.utc) - timedelta(seconds=10)).timestamp()
+            with patch("backend.services.password_reset_service.oracle_cursor", side_effect=fake_cursor):
+                ok, msg, resolved_role = consume_reset_token_and_update_password(
+                    "s" * 40, new_pw, include_role=True
+                )
+
+            self.assertTrue(ok)
+            self.assertIn("reset successfully", msg.lower())
+            self.assertEqual(resolved_role, staff_role)
+            # Updates STAFF.PASSWORD_HASH only (never USER_ACCOUNT)
+            pw_updates = [(sql, p) for sql, p in captured if "UPDATE STAFF SET PASSWORD_HASH" in sql]
+            self.assertEqual(len(pw_updates), 1)
+            self.assertEqual(pw_updates[0][1]["id"], staff_id)
+            self.assertTrue(verify_password(new_pw, pw_updates[0][1]["h"]))
+            self.assertFalse(any("UPDATE USER_ACCOUNT" in sql for sql, _ in captured))
+            # Revokes sibling STAFF tokens and invalidates prior STAFF session
+            self.assertTrue(
+                any(
+                    "ACCOUNT_TYPE = 'STAFF' AND STAFF_ID = :id" in sql and "TOKEN_ID <> :tid" in sql
+                    for sql, _ in captured
+                )
+            )
+            self.assertTrue(is_session_invalidated_by_reset("STAFF", staff_id, before_login))
+
+        # Invalid token with include_role=True returns None role (no enumeration leak)
+        with patch("backend.services.password_reset_service.oracle_cursor") as m_cur:
+            ok, msg, resolved_role = consume_reset_token_and_update_password(
+                "short", "ValidPass123", include_role=True
+            )
+        self.assertFalse(ok)
+        self.assertIsNone(resolved_role)
+        m_cur.assert_not_called()
+
+    def test_reset_password_redirects_by_resolved_role_and_ignores_form_spoofing(self):
+        client = TestClient(app)
+        raw_tok = "t" * 40
+        for resolved_role, expected_url in (
+            ("USER", "/login?reset=1"),
+            ("INVESTIGATOR", "/investigator/login?reset=1"),
+            ("ADMIN", "/admin/login?reset=1"),
+        ):
+            with patch(
+                "backend.routers.auth.consume_reset_token_and_update_password",
+                return_value=(True, "Reset OK.", resolved_role),
+            ) as m_consume:
+                # Include spoofed role/account_type fields that must be ignored
+                resp = client.post(
+                    "/reset-password",
+                    data={
+                        "token": raw_tok,
+                        "password": "NewStrongPass99",
+                        "confirm_password": "NewStrongPass99",
+                        "role": "ADMIN",
+                        "account_type": "STAFF",
+                        "staff_id": "1",
+                    },
+                    follow_redirects=False,
+                )
+            self.assertEqual(resp.status_code, 303)
+            self.assertEqual(resp.headers["location"], expected_url)
+            self.assertTrue(m_consume.call_args.kwargs.get("include_role"))
+
+            # Target login portal renders the reset success banner cleanly
+            page = client.get(expected_url)
+            self.assertEqual(page.status_code, 200)
+            self.assertIn("Password reset successfully", page.text)
+
+        # Failed token stays on reset page with HTTP 400 (no role-revealing redirect)
+        with patch(
+            "backend.routers.auth.consume_reset_token_and_update_password",
+            return_value=(False, "This password reset link is invalid.", None),
+        ):
+            bad = client.post(
+                "/reset-password",
+                data={"token": raw_tok, "password": "NewStrongPass99", "confirm_password": "NewStrongPass99"},
+                follow_redirects=False,
+            )
+        self.assertEqual(bad.status_code, 400)
+        self.assertIn("invalid", bad.text.lower())
+
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

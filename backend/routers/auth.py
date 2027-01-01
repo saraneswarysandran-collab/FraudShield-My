@@ -11,6 +11,7 @@ from backend.auth.dependencies import (
     ROLE_INVESTIGATOR,
     ROLE_USER,
     get_dashboard_for_role,
+    get_login_for_role,
     get_session_user,
     require_api_auth,
     set_login_session,
@@ -290,11 +291,16 @@ def register_submit(
 # ==========================================================
 
 @router.get("/investigator/login", response_class=HTMLResponse)
-def investigator_login_page(request: Request, next: str = "", registered: str = ""):
+def investigator_login_page(request: Request, next: str = "", registered: str = "", reset: str = ""):
     user = get_session_user(request)
     if user:
         return RedirectResponse(url=get_dashboard_for_role(user["role"]), status_code=303)
-    success_msg = "Investigator account created. Please sign in." if registered else None
+    if reset:
+        success_msg = "Password reset successfully. Please sign in with your new password."
+    elif registered:
+        success_msg = "Investigator account created. Please sign in."
+    else:
+        success_msg = None
     return _render_login(
         request=request,
         portal_role=ROLE_INVESTIGATOR,
@@ -448,11 +454,16 @@ def investigator_register_submit(
 # ==========================================================
 
 @router.get("/admin/login", response_class=HTMLResponse)
-def admin_login_page(request: Request, next: str = "", registered: str = ""):
+def admin_login_page(request: Request, next: str = "", registered: str = "", reset: str = ""):
     user = get_session_user(request)
     if user:
         return RedirectResponse(url=get_dashboard_for_role(user["role"]), status_code=303)
-    success_msg = "Administrator account created. Please sign in." if registered else None
+    if reset:
+        success_msg = "Password reset successfully. Please sign in with your new password."
+    elif registered:
+        success_msg = "Administrator account created. Please sign in."
+    else:
+        success_msg = None
     return _render_login(
         request=request,
         portal_role=ROLE_ADMIN,
@@ -717,7 +728,16 @@ def reset_password_submit(
         )
 
     try:
-        ok, message = consume_reset_token_and_update_password(payload.token, payload.password)
+        reset_result = consume_reset_token_and_update_password(
+            payload.token,
+            payload.password,
+            include_role=True,
+        )
+        if len(reset_result) == 3:
+            ok, message, resolved_role = reset_result
+        else:
+            ok, message = reset_result
+            resolved_role = None
     except HTTPException as err:
         return templates.TemplateResponse(
             request=request,
@@ -747,7 +767,8 @@ def reset_password_submit(
         )
 
     request.session.clear()
-    response = RedirectResponse(url="/login?reset=1", status_code=303)
+    login_url = get_login_for_role(resolved_role)
+    response = RedirectResponse(url=f"{login_url}?reset=1", status_code=303)
     response.delete_cookie(
         key="fraudshield_session",
         path="/",
