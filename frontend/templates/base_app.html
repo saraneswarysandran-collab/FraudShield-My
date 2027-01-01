@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/static/css/forms.css">
     <link rel="stylesheet" href="/static/css/style.css">
     <link rel="stylesheet" href="/static/css/modules_compat.css">
+    <link rel="stylesheet" href="/static/css/ai.css">
     <script src="https://unpkg.com/lucide@latest"></script>
 </head>
 <body>
@@ -49,6 +50,11 @@
                 <a href="/notifications" class="nav-item {% if active_page == 'notifications' %}active{% endif %}" {% if active_page == 'notifications' %}aria-current="page"{% endif %}>
                     <i data-lucide="bell"></i>
                     <span>Notifications</span>
+                </a>
+
+                <a href="/ai" class="nav-item {% if active_page == 'ai_studio' %}active{% endif %}" {% if active_page == 'ai_studio' %}aria-current="page"{% endif %}>
+                    <i data-lucide="sparkles"></i>
+                    <span>AI Assistant</span>
                 </a>
             </div>
 
@@ -302,9 +308,55 @@
     </main>
 </div>
 
+<!-- PHASE 3A: FLOATING AI ASSISTANT CHATBOT -->
+<button type="button" class="ai-fab" id="aiChatFab" aria-label="Open FraudShieldMY AI Assistant" aria-expanded="false" aria-controls="aiChatDrawer">
+    <i data-lucide="sparkles" aria-hidden="true"></i>
+    <span>AI Assistant</span>
+</button>
+<section class="ai-drawer" id="aiChatDrawer" role="dialog" aria-label="FraudShieldMY AI Assistant">
+    <div class="ai-drawer-header">
+        <div class="ai-drawer-title">
+            <i data-lucide="bot" aria-hidden="true"></i>
+            <div>
+                <strong>FraudShieldMY AI</strong>
+                <small>{{ role | replace("_", " ") | title }} Assistant</small>
+            </div>
+        </div>
+        <div class="ai-drawer-controls">
+            <button type="button" class="ai-icon-btn" id="aiChatClearBtn" title="Clear conversation" aria-label="Clear conversation">
+                <i data-lucide="trash-2" style="width:14px;height:14px;" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="ai-icon-btn" id="aiChatCloseBtn" title="Close AI Assistant" aria-label="Close AI Assistant">
+                <i data-lucide="x" style="width:15px;height:15px;" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+    <div class="ai-drawer-subbar">
+        <span class="ai-mode-badge fallback" id="aiChatModeBadge">Local Engine</span>
+        <label for="aiChatLang" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Language</label>
+        <select id="aiChatLang" class="ai-lang-select" aria-label="AI language">
+            <option value="en">EN</option>
+            <option value="ms">BM</option>
+            <option value="zh">中文</option>
+        </select>
+    </div>
+    <div class="ai-messages" id="aiChatMessages" aria-live="polite"></div>
+    <div class="ai-suggestions" id="aiChatSuggestions" aria-label="Suggested questions"></div>
+    <form class="ai-input-bar" id="aiChatForm">
+        <label for="aiChatInput" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Message AI Assistant</label>
+        <textarea id="aiChatInput" rows="1" maxlength="2000" placeholder="Ask about scams or paste a message..."></textarea>
+        <button type="submit" class="btn btn-primary btn-sm" id="aiChatSendBtn">Send</button>
+    </form>
+    <div class="ai-drawer-footer">
+        <span>AI guidance &ne; verified finding</span>
+        <a href="/ai">Full AI Studio &rarr;</a>
+    </div>
+</section>
+
 <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="false"></div>
 <script src="/static/js/main.js"></script>
 <script src="/static/js/notifications.js"></script>
+<script src="/static/js/ai_chat.js"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

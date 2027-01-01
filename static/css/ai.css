@@ -1,0 +1,412 @@
+/* =====================================================================
+   FRAUDSHIELDMY - PHASE 3 AI CHATBOT & AI STUDIO STYLES
+   Reuses Phase 2A design tokens; accessible contrast & mobile-safe.
+===================================================================== */
+
+.ai-fab {
+    position: fixed;
+    right: 22px;
+    bottom: 22px;
+    z-index: 90;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 18px;
+    border-radius: 999px;
+    border: 1px solid #1E40AF;
+    background: #1D4ED8;
+    color: #FFFFFF;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 12px 28px rgba(29, 78, 216, 0.32);
+    transition: background 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.ai-fab:hover {
+    background: #1E40AF;
+    transform: translateY(-1px);
+    box-shadow: 0 16px 32px rgba(29, 78, 216, 0.38);
+}
+
+.ai-fab:focus-visible,
+.ai-icon-btn:focus-visible,
+.ai-chip:focus-visible,
+.ai-copy-btn:focus-visible,
+.ai-tab:focus-visible {
+    outline: 2px solid #2563EB;
+    outline-offset: 2px;
+}
+
+.ai-fab svg {
+    width: 18px;
+    height: 18px;
+}
+
+.ai-drawer {
+    position: fixed;
+    right: 22px;
+    bottom: 80px;
+    width: 400px;
+    max-width: calc(100vw - 24px);
+    height: 560px;
+    max-height: calc(100vh - 110px);
+    background: #FFFFFF;
+    border: 1px solid var(--border, #E2E8F0);
+    border-radius: 16px;
+    box-shadow: 0 22px 50px rgba(15, 23, 42, 0.22);
+    z-index: 95;
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.ai-drawer.open {
+    display: flex;
+}
+
+.ai-drawer-header {
+    padding: 14px 16px;
+    background: #0F172A;
+    color: #FFFFFF;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.ai-drawer-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+}
+
+.ai-drawer-title strong {
+    display: block;
+    font-size: 14.5px;
+    line-height: 1.25;
+}
+
+.ai-drawer-title small {
+    display: block;
+    font-size: 11.5px;
+    color: #CBD5E1;
+}
+
+.ai-drawer-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.ai-icon-btn {
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    background: rgba(255, 255, 255, 0.08);
+    color: #FFFFFF;
+    border-radius: 8px;
+    padding: 5px 7px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+}
+
+.ai-icon-btn:hover {
+    background: rgba(255, 255, 255, 0.18);
+}
+
+.ai-drawer-subbar {
+    padding: 8px 14px;
+    background: #F8FAFC;
+    border-bottom: 1px solid var(--border, #E2E8F0);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+}
+
+.ai-mode-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    background: #EFF6FF;
+    color: #1D4ED8;
+    border: 1px solid #BFDBFE;
+}
+
+.ai-mode-badge.fallback {
+    background: #FEF3C7;
+    color: #92400E;
+    border-color: #FDE68A;
+}
+
+.ai-lang-select {
+    font-size: 12px;
+    padding: 3px 6px;
+    border-radius: 6px;
+    border: 1px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #0F172A;
+}
+
+.ai-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    background: #F8FAFC;
+}
+
+.ai-msg {
+    max-width: 90%;
+    padding: 10px 13px;
+    border-radius: 12px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.ai-msg.user {
+    align-self: flex-end;
+    background: #1D4ED8;
+    color: #FFFFFF;
+    border-bottom-right-radius: 4px;
+}
+
+.ai-msg.assistant {
+    align-self: flex-start;
+    background: #FFFFFF;
+    color: #0F172A;
+    border: 1px solid #E2E8F0;
+    border-bottom-left-radius: 4px;
+}
+
+.ai-msg-meta {
+    margin-top: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11px;
+    color: #64748B;
+}
+
+.ai-copy-btn {
+    border: 1px solid #CBD5E1;
+    background: #F8FAFC;
+    color: #334155;
+    border-radius: 6px;
+    padding: 2px 7px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ai-copy-btn:hover {
+    background: #EFF6FF;
+    color: #1D4ED8;
+    border-color: #93C5FD;
+}
+
+.ai-suggestions {
+    padding: 8px 12px;
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    border-top: 1px solid #E2E8F0;
+    background: #FFFFFF;
+}
+
+.ai-chip {
+    flex: 0 0 auto;
+    max-width: 240px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 12px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid #BFDBFE;
+    background: #EFF6FF;
+    color: #1E40AF;
+    cursor: pointer;
+}
+
+.ai-chip:hover {
+    background: #DBEAFE;
+}
+
+.ai-input-bar {
+    padding: 10px 12px;
+    border-top: 1px solid #E2E8F0;
+    background: #FFFFFF;
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+}
+
+.ai-input-bar textarea {
+    flex: 1;
+    min-height: 40px;
+    max-height: 100px;
+    resize: none;
+    border: 1px solid #CBD5E1;
+    border-radius: 10px;
+    padding: 9px 11px;
+    font-family: inherit;
+    font-size: 13.5px;
+    line-height: 1.4;
+}
+
+.ai-drawer-footer {
+    padding: 7px 14px;
+    background: #F1F5F9;
+    border-top: 1px solid #E2E8F0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: #475569;
+}
+
+.ai-drawer-footer a {
+    color: #1D4ED8;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+/* AI Studio Page */
+.ai-tabs {
+    display: flex;
+    gap: 6px;
+    border-bottom: 1px solid var(--border, #E2E8F0);
+    margin-bottom: 20px;
+    overflow-x: auto;
+}
+
+.ai-tab {
+    appearance: none;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 12px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #475569;
+    cursor: pointer;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.ai-tab.active {
+    color: #1D4ED8;
+    border-bottom-color: #1D4ED8;
+}
+
+.ai-result-card {
+    margin-top: 18px;
+    padding: 18px 20px;
+    border-radius: 12px;
+    border: 1px solid #CBD5E1;
+    background: #FFFFFF;
+}
+
+.ai-result-card.ai-only {
+    border-style: dashed;
+    border-color: #93C5FD;
+    background: #F8FAFC;
+}
+
+.ai-result-card.verified {
+    border-left: 4px solid #DC2626;
+    background: #FEF2F2;
+}
+
+.ai-result-card.clean {
+    border-left: 4px solid #16A34A;
+    background: #F0FDF4;
+}
+
+.ai-score-meter {
+    height: 10px;
+    border-radius: 999px;
+    background: #E2E8F0;
+    overflow: hidden;
+    margin: 10px 0 14px;
+}
+
+.ai-score-fill {
+    height: 100%;
+    transition: width 0.3s ease;
+}
+
+.ai-indicator-list,
+.ai-step-list {
+    margin: 8px 0 0 18px;
+    padding: 0;
+    font-size: 13.5px;
+    color: #334155;
+    line-height: 1.6;
+}
+
+.ai-phrase-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.ai-phrase-pill {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: #FEE2E2;
+    color: #991B1B;
+}
+
+.ai-disclaimer {
+    margin-top: 12px;
+    padding: 9px 12px;
+    border-radius: 8px;
+    background: #FEF3C7;
+    color: #78350F;
+    font-size: 12.5px;
+    line-height: 1.45;
+}
+
+.ai-intel-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 14px;
+    margin: 16px 0;
+}
+
+@media (max-width: 640px) {
+    .ai-fab {
+        right: 14px;
+        bottom: 14px;
+        padding: 11px 14px;
+    }
+
+    .ai-drawer {
+        right: 10px;
+        left: 10px;
+        bottom: 68px;
+        width: auto;
+        height: 70vh;
+        max-height: calc(100vh - 90px);
+    }
+}

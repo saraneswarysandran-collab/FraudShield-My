@@ -14,6 +14,7 @@ from backend.core.db_utils import oracle_cursor
 from backend.database.mysql import get_connection as get_mysql_connection
 from backend.database.postgresql import get_connection as get_postgresql_connection
 from backend.database.sqlserver import get_connection as get_sqlserver_connection
+from backend.routers import ai as ai_router
 from backend.routers import auth as auth_router
 from backend.routers import evidence as evidence_router
 from backend.routers import module3 as module3_router
@@ -102,6 +103,7 @@ app.include_router(module2_router.router)
 app.include_router(module3_router.router)
 app.include_router(module5_router.router)
 app.include_router(notifications_router.router)
+app.include_router(ai_router.router)
 
 
 

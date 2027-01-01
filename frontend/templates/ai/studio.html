@@ -1,0 +1,352 @@
+{% extends "base_app.html" %}
+{% set user_role = user.role if user else "USER" %}
+{% block breadcrumb %}AI Assistant &amp; Tools{% endblock %}
+{% block page_title %}AI Fraud Assistant &amp; Intelligence{% endblock %}
+{% block page_subtitle %}Scam message risk analysis, entity checks grounded in verified records, and role-based fraud intelligence.{% endblock %}
+
+{% block content %}
+<section class="panel" style="margin-bottom:20px;">
+    <div class="panel-header" style="flex-wrap:wrap;gap:12px;">
+        <div>
+            <h3>FraudShieldMY AI Studio</h3>
+            <p>
+                Provider:
+                <strong id="studioProviderName">{{ ai_status.provider_name }}</strong>
+                <span class="ai-mode-badge {% if ai_status.provider_mode != 'live_gemini' %}fallback{% endif %}" id="studioModeBadge">
+                    {% if ai_status.provider_mode == "live_gemini" %}Gemini Live{% else %}Local Rule Engine{% endif %}
+                </span>
+            </p>
+        </div>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+            <label for="studioLangSelect" style="font-size:13px;font-weight:600;color:#334155;">Language</label>
+            <select id="studioLangSelect" class="form-control" style="width:auto;height:38px;">
+                <option value="en">English</option>
+                <option value="ms">Bahasa Melayu</option>
+                <option value="zh">中文</option>
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" id="btnOpenFloatingChat">
+                <i data-lucide="message-square-text" aria-hidden="true"></i> Open AI Chat
+            </button>
+        </div>
+    </div>
+
+    <div class="ai-tabs" role="tablist" aria-label="AI tool sections">
+        <button type="button" class="ai-tab {% if initial_tab == 'scam' %}active{% endif %}" role="tab" data-ai-tab="scam" aria-selected="{{ 'true' if initial_tab == 'scam' else 'false' }}">
+            <i data-lucide="shield-alert" aria-hidden="true"></i> Scam Risk Analyser
+        </button>
+        <button type="button" class="ai-tab {% if initial_tab == 'entity' %}active{% endif %}" role="tab" data-ai-tab="entity" aria-selected="{{ 'true' if initial_tab == 'entity' else 'false' }}">
+            <i data-lucide="search-check" aria-hidden="true"></i> Entity Verification Assistant
+        </button>
+        {% if can_view_intel %}
+        <button type="button" class="ai-tab {% if initial_tab == 'intel' %}active{% endif %}" role="tab" data-ai-tab="intel" aria-selected="{{ 'true' if initial_tab == 'intel' else 'false' }}">
+            <i data-lucide="brain-circuit" aria-hidden="true"></i> Fraud Intelligence
+        </button>
+        {% endif %}
+    </div>
+
+    <!-- PANEL 3B: SCAM RISK ANALYSER -->
+    <div id="aiPanelScam" {% if initial_tab != 'scam' %}hidden{% endif %}>
+        <form id="scamAnalyseForm">
+            <div class="form-group">
+                <label for="scamChannel">Message Channel</label>
+                <select id="scamChannel" class="form-control" style="max-width:260px;">
+                    <option value="sms">SMS</option>
+                    <option value="whatsapp">WhatsApp</option>
+                    <option value="email">Email</option>
+                    <option value="social_media">Social Media</option>
+                    <option value="other">Other</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="scamContent">Paste Suspicious Message or Description</label>
+                <textarea id="scamContent" class="form-control" rows="5" maxlength="4000" required placeholder="Example: URGENT! Your Maybank account is frozen. Click bit.ly/verify-now and share your OTP within 2 hours..."></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary" id="btnRunScamAnalyse">
+                <i data-lucide="sparkles" aria-hidden="true"></i> Analyse Risk
+            </button>
+        </form>
+        <div id="scamResultBox"></div>
+    </div>
+
+    <!-- PANEL 3C: ENTITY VERIFICATION ASSISTANT -->
+    <div id="aiPanelEntity" {% if initial_tab != 'entity' %}hidden{% endif %}>
+        <form id="entityAnalyseForm">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;">
+                <div class="form-group">
+                    <label for="entityType">Entity Type</label>
+                    <select id="entityType" class="form-control">
+                        <option value="phone">Phone Number</option>
+                        <option value="url">Website / URL</option>
+                        <option value="email">Email Address</option>
+                        <option value="organization">Company / Organisation Name</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="entityValue">Value to Check</label>
+                    <input type="text" id="entityValue" class="form-control" maxlength="255" required placeholder="e.g. +60123456789 or https://bit.ly/example">
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="entityContext">Optional Context (where did you receive it?)</label>
+                <input type="text" id="entityContext" class="form-control" maxlength="500" placeholder="Optional: claimed to be calling from LHDN / bank">
+            </div>
+            <button type="submit" class="btn btn-primary" id="btnRunEntityAnalyse">
+                <i data-lucide="search-check" aria-hidden="true"></i> Check Entity
+            </button>
+        </form>
+        <div id="entityResultBox"></div>
+    </div>
+
+    {% if can_view_intel %}
+    <!-- PANEL 3D: AI FRAUD INTELLIGENCE (STAFF ONLY) -->
+    <div id="aiPanelIntel" {% if initial_tab != 'intel' %}hidden{% endif %}>
+        <form id="intelForm" style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+            <div class="form-group" style="flex:1 1 280px;margin-bottom:0;">
+                <label for="intelQuestion">Optional Focus Question</label>
+                <input type="text" id="intelQuestion" class="form-control" maxlength="500" placeholder="e.g. Which scam category causes the highest losses and what should we prioritise?">
+            </div>
+            <button type="submit" class="btn btn-primary" id="btnLoadIntel">
+                <i data-lucide="brain-circuit" aria-hidden="true"></i> Generate Intelligence Summary
+            </button>
+        </form>
+        <div id="intelResultBox"></div>
+    </div>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const tabs = Array.from(document.querySelectorAll("[data-ai-tab]"));
+    const panels = {
+        scam: document.getElementById("aiPanelScam"),
+        entity: document.getElementById("aiPanelEntity"),
+        intel: document.getElementById("aiPanelIntel"),
+    };
+    const langSelect = document.getElementById("studioLangSelect");
+
+    function clearEl(node) {
+        while (node && node.firstChild) node.removeChild(node.firstChild);
+    }
+
+    function activateTab(key) {
+        tabs.forEach((t) => {
+            const active = t.dataset.aiTab === key;
+            t.classList.toggle("active", active);
+            t.setAttribute("aria-selected", String(active));
+        });
+        Object.entries(panels).forEach(([k, el]) => {
+            if (el) el.hidden = k !== key;
+        });
+        if (key === "intel" && panels.intel && !document.getElementById("intelResultBox").hasChildNodes()) {
+            loadIntelligence();
+        }
+    }
+
+    tabs.forEach((t) => t.addEventListener("click", () => activateTab(t.dataset.aiTab)));
+
+    const openChatBtn = document.getElementById("btnOpenFloatingChat");
+    if (openChatBtn) {
+        openChatBtn.addEventListener("click", () => {
+            if (window.FSAIChat) window.FSAIChat.open();
+        });
+    }
+
+    function appendEl(parent, tag, text, cls) {
+        const el = document.createElement(tag);
+        if (cls) el.className = cls;
+        if (text !== undefined && text !== null) el.textContent = text;
+        parent.appendChild(el);
+        return el;
+    }
+
+    // ---- 3B: Scam Risk Analyser ----
+    const scamForm = document.getElementById("scamAnalyseForm");
+    if (scamForm) {
+        scamForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById("btnRunScamAnalyse");
+            const box = document.getElementById("scamResultBox");
+            FS.setButtonLoading(btn, true, "Analysing...");
+            clearEl(box);
+            try {
+                const res = await FS.apiFetch("/api/ai/analyze-scam", {
+                    method: "POST",
+                    body: {
+                        content: document.getElementById("scamContent").value,
+                        channel: document.getElementById("scamChannel").value,
+                        language: langSelect.value,
+                    },
+                });
+                const card = appendEl(box, "div", null, "ai-result-card ai-only");
+                const hdr = appendEl(card, "div", null);
+                hdr.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;";
+                appendEl(hdr, "strong", `AI Risk Score: ${res.risk_score}/100`);
+                const badge = FS.createPriorityBadge(res.risk_level);
+                hdr.appendChild(badge);
+
+                const meter = appendEl(card, "div", null, "ai-score-meter");
+                const fill = appendEl(meter, "div", null, "ai-score-fill");
+                fill.style.width = `${Math.min(100, Math.max(4, Number(res.risk_score || 0)))}%`;
+                fill.style.background =
+                    res.risk_score >= 70 ? "#DC2626" :
+                    res.risk_score >= 45 ? "#EA580C" :
+                    res.risk_score >= 20 ? "#D97706" : "#16A34A";
+
+                appendEl(card, "p", res.explanation || "");
+
+                if (Array.isArray(res.suspicious_phrases) && res.suspicious_phrases.length) {
+                    appendEl(card, "strong", "Flagged Phrases").style.cssText = "display:block;margin-top:12px;font-size:13px;";
+                    const wrap = appendEl(card, "div", null, "ai-phrase-wrap");
+                    res.suspicious_phrases.forEach((p) => appendEl(wrap, "span", p, "ai-phrase-pill"));
+                }
+
+                if (Array.isArray(res.findings) && res.findings.length) {
+                    appendEl(card, "strong", "Detected Indicators").style.cssText = "display:block;margin-top:12px;font-size:13px;";
+                    const ul = appendEl(card, "ul", null, "ai-indicator-list");
+                    res.findings.forEach((f) => appendEl(ul, "li", `${f.indicator} (+${f.weight})`));
+                }
+
+                if (Array.isArray(res.recommended_steps) && res.recommended_steps.length) {
+                    appendEl(card, "strong", "Recommended Safe Next Steps").style.cssText = "display:block;margin-top:12px;font-size:13px;";
+                    const ol = appendEl(card, "ol", null, "ai-step-list");
+                    res.recommended_steps.forEach((s) => appendEl(ol, "li", s));
+                }
+
+                appendEl(card, "div", res.disclaimer || "AI assessment only — not a verified fraud finding.", "ai-disclaimer");
+            } catch (err) {
+                const errBox = appendEl(box, "div", err.message || "Analysis failed.", "error-state");
+                errBox.style.marginTop = "14px";
+            } finally {
+                FS.setButtonLoading(btn, false);
+            }
+        });
+    }
+
+    // ---- 3C: Entity Verification Assistant ----
+    const entityForm = document.getElementById("entityAnalyseForm");
+    if (entityForm) {
+        entityForm.addEventListener("submit", async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById("btnRunEntityAnalyse");
+            const box = document.getElementById("entityResultBox");
+            FS.setButtonLoading(btn, true, "Checking...");
+            clearEl(box);
+            try {
+                const res = await FS.apiFetch("/api/ai/verify-entity", {
+                    method: "POST",
+                    body: {
+                        entity_type: document.getElementById("entityType").value,
+                        entity_value: document.getElementById("entityValue").value,
+                        context: document.getElementById("entityContext").value || null,
+                        language: langSelect.value,
+                    },
+                });
+
+                const matches = Array.isArray(res.verified_database_matches) ? res.verified_database_matches : [];
+                const dbCard = appendEl(box, "div", null, `ai-result-card ${matches.length ? "verified" : "clean"}`);
+                appendEl(dbCard, "strong", matches.length
+                    ? `Database Matches Found (${matches.length})`
+                    : res.verified_database_status === "database_unavailable"
+                        ? "Database Unavailable — Verification Pending"
+                        : "No Matching Verified Record Found");
+                appendEl(dbCard, "p", res.summary || "").style.marginTop = "6px";
+
+                if (matches.length) {
+                    const ul = appendEl(dbCard, "ul", null, "ai-indicator-list");
+                    matches.forEach((m) => {
+                        appendEl(
+                            ul,
+                            "li",
+                            `#${m.suspicious_id} [${m.suspicious_type}] ${m.suspicious_value} — Status: ${m.verification_status} | Risk: ${m.risk_level}`
+                        );
+                    });
+                }
+
+                if (Array.isArray(res.ai_observations) && res.ai_observations.length) {
+                    const aiCard = appendEl(box, "div", null, "ai-result-card ai-only");
+                    appendEl(aiCard, "strong", "AI Structural Observations (Not a Verified Fraud Finding)");
+                    const ul = appendEl(aiCard, "ul", null, "ai-indicator-list");
+                    res.ai_observations.forEach((o) => appendEl(ul, "li", o));
+                }
+
+                appendEl(box, "div", res.disclaimer || "", "ai-disclaimer");
+            } catch (err) {
+                const errBox = appendEl(box, "div", err.message || "Entity check failed.", "error-state");
+                errBox.style.marginTop = "14px";
+            } finally {
+                FS.setButtonLoading(btn, false);
+            }
+        });
+    }
+
+    // ---- 3D: Fraud Intelligence (Staff Only) ----
+    async function loadIntelligence() {
+        const box = document.getElementById("intelResultBox");
+        const btn = document.getElementById("btnLoadIntel");
+        if (!box) return;
+        clearEl(box);
+        if (btn) FS.setButtonLoading(btn, true, "Loading...");
+        try {
+            const q = document.getElementById("intelQuestion")?.value.trim() || "";
+            const res = await FS.apiFetch("/api/ai/intelligence/summary", {
+                method: "POST",
+                body: { question: q || null, language: langSelect.value },
+            });
+            const m = res.metrics || {};
+            const grid = appendEl(box, "div", null, "ai-intel-grid");
+            [
+                ["Total Reports", String(m.total_reports ?? "—")],
+                ["Declared Loss (RM)", `RM ${Number(m.total_loss_rm || 0).toLocaleString("en-MY", { minimumFractionDigits: 2 })}`],
+                ["Top Category", String(m.top_category || "—")],
+                ["Pending Verifications", String(m.pending_verifications ?? "—")],
+                ["Suspicious Entities", String(m.total_suspicious ?? "—")],
+                ["High/Critical Alerts", String((m.alerts || {}).high_priority ?? "—")],
+            ].forEach(([label, val]) => {
+                const stat = appendEl(grid, "div", null, "stat-card");
+                const info = appendEl(stat, "div", null, "stat-info");
+                appendEl(info, "p", label);
+                const h = appendEl(info, "h2", val);
+                h.style.fontSize = "20px";
+            });
+
+            const card = appendEl(box, "div", null, "ai-result-card ai-only");
+            appendEl(card, "strong", "AI Intelligence Summary");
+            appendEl(card, "p", res.summary || "").style.marginTop = "6px";
+
+            const srcLine = Object.entries(res.data_sources || {}).map(([k, v]) => `${k}: ${v}`).join(" | ");
+            appendEl(card, "small", `Data sources — ${srcLine}`).style.cssText = "display:block;margin-top:8px;color:#64748B;";
+
+            if (Array.isArray(res.categories) && res.categories.length) {
+                appendEl(card, "strong", "Category Breakdown").style.cssText = "display:block;margin-top:12px;font-size:13px;";
+                const ul = appendEl(card, "ul", null, "ai-indicator-list");
+                res.categories.forEach((c) => {
+                    appendEl(ul, "li", `${c.category}: ${c.count} report(s) (RM ${Number(c.total_loss_rm || 0).toFixed(2)})`);
+                });
+            }
+
+            appendEl(card, "div", res.disclaimer || "", "ai-disclaimer");
+        } catch (err) {
+            appendEl(box, "div", err.message || "Unable to load fraud intelligence.", "error-state");
+        } finally {
+            if (btn) FS.setButtonLoading(btn, false);
+        }
+    }
+
+    const intelForm = document.getElementById("intelForm");
+    if (intelForm) {
+        intelForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            loadIntelligence();
+        });
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+        if (panels.intel && !panels.intel.hidden) {
+            loadIntelligence();
+        }
+    });
+})();
+</script>
+{% endblock %}
