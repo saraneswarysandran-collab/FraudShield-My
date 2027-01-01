@@ -12,8 +12,8 @@
             <p>
                 Provider:
                 <strong id="studioProviderName">{{ ai_status.provider_name }}</strong>
-                <span class="ai-mode-badge {% if ai_status.provider_mode != 'live_gemini' %}fallback{% endif %}" id="studioModeBadge">
-                    {% if ai_status.provider_mode == "live_gemini" %}Gemini Live{% else %}Local Rule Engine{% endif %}
+                <span class="ai-mode-badge {% if ai_status.provider_mode not in ('live_gemini', 'local_ollama') %}fallback{% endif %}" id="studioModeBadge">
+                    {% if ai_status.provider_mode == "live_gemini" %}Gemini Live{% elif ai_status.provider_mode == "local_ollama" %}Local AI (Ollama){% else %}Local Rule Engine{% endif %}
                 </span>
             </p>
         </div>

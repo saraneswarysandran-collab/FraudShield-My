@@ -1585,7 +1585,7 @@ class TestPhase3AI(unittest.TestCase):
             resp = self.client.get("/ai")
             self.assertEqual(resp.status_code, 200)
             html = resp.text
-            for marker in ('id="aiChatFab"', 'id="aiChatDrawer"', 'src="/static/js/ai_chat.js"', 'id="scamAnalyseForm"', 'id="entityAnalyseForm"'):
+            for marker in ('id="aiChatFab"', 'id="aiChatDrawer"', 'src="/static/js/ai_chat.js?v=2"', 'id="scamAnalyseForm"', 'id="entityAnalyseForm"'):
                 self.assertIn(marker, html)
             self.assertNotIn("innerHTML", html)
             if has_intel:
@@ -1861,6 +1861,114 @@ class TestPhase3AIChatIntents(unittest.TestCase):
         self.assertEqual(rc.status_code, 200)
         self.assertEqual(rc.json()["intent"], "case_investigation")
         self.assertIn("restricted to authorised investigators", rc.json()["text"].lower())
+
+
+class TestPhase3OllamaAndBugs(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(app)
+        from backend.services.ai_provider import reset_rate_limits_for_tests
+        reset_rate_limits_for_tests()
+
+    def test_bug_a_how_many_fraud_reports_routes_to_platform_stats(self):
+        with patch.dict(os.environ, {"AI_PROVIDER": "fallback"}):
+            # ADMIN gets real platform statistics
+            _login_as(self.client, "ADMIN", 1, "buga_admin")
+            with patch("backend.services.ai_assistant._safe_user_context", return_value={
+                "role": "ADMIN",
+                "module1_counts": {"pending_verifications": 1, "total_suspicious": 0, "total_evidence": 1},
+                "module2_summary": {"total_reports": 2, "total_loss_rm": 500.0, "top_categories": [("Online Shopping Scam", 1)], "data_source": "live"},
+                "module3_summary": {"total_cases": 2, "by_status": {"Open": 2}, "data_source": "live"},
+            }):
+                ra = self.client.post("/api/ai/chat", json={"message": "How many fraud reports are recorded in the system?", "language": "en"})
+            self.assertEqual(ra.status_code, 200)
+            self.assertEqual(ra.json()["intent"], "platform_stats")
+            self.assertIn("2 reports", ra.json()["text"])
+
+            # USER strictly gets personal report summary (never platform-wide totals)
+            _login_as(self.client, "USER", 701, "buga_user")
+            with patch("backend.services.ai_assistant._safe_user_context", return_value={
+                "role": "USER", "my_reports_total": 1, "my_report_statuses": {"Pending": 1},
+            }):
+                ru = self.client.post("/api/ai/chat", json={"message": "How many fraud reports are recorded in the system?", "language": "en"})
+            self.assertEqual(ru.status_code, 200)
+            self.assertEqual(ru.json()["intent"], "platform_stats")
+            self.assertIn("1 report(s)", ru.json()["text"])
+            self.assertNotIn("RM 500.00", ru.json()["text"])
+
+    def test_bug_b_short_phishing_sms_routes_to_pasted_message_analysis(self):
+        _login_as(self.client, "USER", 702, "bugb_user")
+        with patch.dict(os.environ, {"AI_PROVIDER": "fallback"}):
+            r = self.client.post("/api/ai/chat", json={
+                "message": "URGENT PDRM! Account frozen, click https://bit.ly/verify and send OTP!",
+                "language": "en",
+            })
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["intent"], "pasted_message_analysis")
+        self.assertIn("AI Risk Assessment:", r.json()["text"])
+
+    def test_bug_c_inline_local_malaysian_phone_runs_verified_db_lookup(self):
+        _login_as(self.client, "USER", 703, "bugc_user")
+        with patch.dict(os.environ, {"AI_PROVIDER": "fallback"}), \
+             patch("backend.services.ai_assistant.list_suspicious", return_value={"records": []}) as m_list:
+            r = self.client.post("/api/ai/chat", json={"message": "Check phone 0123456789", "language": "en"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["intent"], "entity_verification")
+        m_list.assert_called_once()
+        self.assertEqual(m_list.call_args.kwargs.get("search"), "0123456789")
+        self.assertTrue(m_list.call_args.kwargs.get("verified_only"))
+        self.assertIn("no matching verified record", r.json()["text"].lower())
+
+    def test_ollama_provider_mock_success_history_and_offline_fallback(self):
+        _login_as(self.client, "USER", 704, "ollama_user")
+        with patch.dict(os.environ, {"AI_PROVIDER": "ollama", "OLLAMA_MODEL": "qwen2.5:3b"}):
+            # Status advertises local_ollama honestly
+            st = self.client.get("/api/ai/status")
+            self.assertEqual(st.status_code, 200)
+            self.assertEqual(st.json()["provider_mode"], "local_ollama")
+            self.assertEqual(st.json()["model"], "qwen2.5:3b")
+
+            # Live Ollama mock receives full history and returns local_ollama
+            history = [
+                {"role": "user", "content": "What is a Macau Scam?"},
+                {"role": "assistant", "content": "Macau Scam involves impersonating police or LHDN."},
+            ]
+            with patch("backend.services.ai_provider._call_ollama_chat", return_value="Follow-up answer from local Ollama.") as m_ollama, \
+                 patch("backend.services.ai_provider._call_gemini_rest", side_effect=AssertionError("Must not call Gemini!")):
+                r_ok = self.client.post("/api/ai/chat", json={
+                    "message": "How do I protect myself from that?",
+                    "language": "en",
+                    "history": history,
+                })
+            self.assertEqual(r_ok.status_code, 200)
+            self.assertEqual(r_ok.json()["provider_mode"], "local_ollama")
+            self.assertEqual(r_ok.json()["text"], "Follow-up answer from local Ollama.")
+            self.assertEqual(len(m_ollama.call_args.kwargs.get("history") or []), 2)
+
+            # Ollama stopped/unreachable -> seamless fallback without HTTP 500
+            with patch("backend.services.ai_provider._call_ollama_chat", side_effect=RuntimeError("Connection refused")), \
+                 patch("backend.services.ai_provider._call_gemini_rest", side_effect=AssertionError("Must not call Gemini!")):
+                r_fb = self.client.post("/api/ai/chat", json={
+                    "message": "Tell me more about that",
+                    "language": "en",
+                    "history": history,
+                })
+            self.assertEqual(r_fb.status_code, 200)
+            self.assertEqual(r_fb.json()["provider_mode"], "fallback")
+            self.assertIn("Macau Scam", r_fb.json()["text"])
+
+    def test_fallback_followup_continuity_multilingual(self):
+        _login_as(self.client, "USER", 705, "hist_u")
+        history = [
+            {"role": "user", "content": "Apakah itu Macau Scam?"},
+            {"role": "assistant", "content": "Macau Scam ialah panggilan penyamar PDRM atau LHDN."},
+        ]
+        with patch.dict(os.environ, {"AI_PROVIDER": "fallback"}):
+            ms = self.client.post("/api/ai/chat", json={"message": "Terangkan lebih lanjut", "language": "ms", "history": history})
+            zh = self.client.post("/api/ai/chat", json={"message": "再详细说说", "language": "zh", "history": history})
+        self.assertEqual(ms.status_code, 200)
+        self.assertIn("Macau Scam", ms.json()["text"])
+        self.assertEqual(zh.status_code, 200)
+        self.assertIn("Macau Scam", zh.json()["text"])
 
 
 if __name__ == "__main__":

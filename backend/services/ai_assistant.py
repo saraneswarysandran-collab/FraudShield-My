@@ -861,24 +861,36 @@ def _classify_chat_intent(message: str) -> str:
     )):
         return "case_investigation"
 
-    # 5. Entity verification intent (check URL / phone / email / org)
+    # 5. Pasted suspicious message check BEFORE implicit inline URL entity lookup
+    # so short urgent phishing SMS messages (<=12 words) aren't hijacked by entity_verification.
+    if not has_question_frame:
+        heur = _run_scam_heuristics(text, "en")
+        if heur["risk_score"] >= 40 and heur["findings"] and not re.match(r"^(check|verify|semak|核实|查)\b", low):
+            return "pasted_message_analysis"
+
+    # 6. Entity verification intent (check URL / phone / email / org)
     if any(p in low for p in (
         "check phone", "check url", "check link", "check email", "check number",
         "verify phone", "verify url", "verify number", "verify bank", "verify company",
         "semak nombor", "semak akaun", "semak pautan", "semak emel", "核实", "查电话", "查网址", "查账号",
     )) or (
         not has_question_frame
-        and re.search(r"(https?://\S+|\b\+?601\d{7,9}\b|\b[\w.+-]+@[\w-]+\.[\w.-]+\b)", text)
+        and re.search(r"(https?://\S+|\b(?:\+?60|0)1[\d\s-]{7,11}\b|\b[\w.+-]+@[\w-]+\.[\w.-]+\b)", text)
         and len(text.split()) <= 12
     ):
         return "entity_verification"
 
-    # 6. Platform statistics (explicit request only!)
-    if any(p in low for p in (
-        "platform stat", "statistics", "how many report", "total report", "total loss",
-        "pending verification", "alert overview", "risk-level overview", "fraud trend",
-        "highest activity", "reduce pending", "statistik", "berapa laporan", "jumlah kerugian",
-        "pengesahan tertunda", "统计", "多少举报", "损失总额", "待核实", "概览",
+    # 7. Platform statistics (explicit request only; allows "fraud"/"scam" modifiers!)
+    if re.search(
+        r"\bhow\s+many\s+(?:fraud\s+|scam\s+)?reports?\b|"
+        r"\bnumber\s+of\s+(?:fraud\s+|scam\s+)?reports?\b|"
+        r"\btotal\s+(?:fraud\s+|scam\s+)?loss(?:es)?\b",
+        low,
+    ) or any(p in low for p in (
+        "platform stat", "statistics", "total report", "pending verification",
+        "alert overview", "risk-level overview", "fraud trend", "highest activity",
+        "reduce pending", "statistik", "berapa laporan", "jumlah kerugian",
+        "pengesahan tertunda", "统计", "多少举报", "多少起举报", "损失总额", "待核实", "概览",
     )):
         return "platform_stats"
 
@@ -1082,10 +1094,19 @@ def _build_local_chat_reply(
         }[lang]
 
     if intent == "entity_verification":
-        inline_match = re.search(r"(https?://\S+|\b\+?601\d{7,9}\b|\b[\w.+-]+@[\w-]+\.[\w.-]+\b)", message)
+        inline_match = re.search(
+            r"(https?://\S+|\b(?:\+?60|0)1[\d-]{7,11}\b|\b[\w.+-]+@[\w-]+\.[\w.-]+\b)",
+            message,
+        )
         if inline_match:
-            val = inline_match.group(1)
-            etype = "url" if val.lower().startswith("http") else ("email" if "@" in val else "phone")
+            val = inline_match.group(1).strip().rstrip(".,?!;")
+            if val.lower().startswith("http"):
+                etype = "url"
+            elif "@" in val:
+                etype = "email"
+            else:
+                etype = "phone"
+                val = re.sub(r"[\s-]", "", val)
             ent_res = verify_entity_with_ai(
                 entity_type=etype,
                 entity_value=val,
@@ -1235,6 +1256,26 @@ def _build_local_chat_reply(
             return f"AI 风险评估：{heur['risk_level']}（{heur['risk_score']}/100）。发现信号：{reasons}。请勿泄露验证码或转账；若已受骗请立即拨打 NSRC 997。"
         return f"AI Risk Assessment: {heur['risk_level']} ({heur['risk_score']}/100). Detected signals: {reasons}. Do not share OTP/TAC or transfer funds; call NSRC 997 if money was already sent."
 
+    # Follow-up continuity in deterministic fallback mode using prior conversation turns
+    history: list[dict[str, str]] | None = ctx.get("_history")
+    if intent == "unknown_fallback" and history:
+        if any(p in low for p in (
+            "tell me more", "explain more", "what next", "what should i do next",
+            "more details", "elaborate", "first one", "second one", "about that",
+            "terangkan lebih", "maklumat lanjut", "再详细", "然后呢", "怎么办",
+        )):
+            last_assistant = next(
+                (h.get("content", "") for h in reversed(history) if h.get("role") == "assistant" and h.get("content")),
+                "",
+            )
+            if last_assistant:
+                snippet = last_assistant.splitlines()[0][:180]
+                return {
+                    "en": f"Following up on our previous topic (\"{snippet}...\"): you can ask me to explain warning signs, list NSRC 997 / Semak Mule recovery steps, paste a suspicious message for scoring, or check an entity in /ai/entity-assistant.",
+                    "ms": f"Menyusul topik sebelumnya (\"{snippet}...\"): anda boleh minta penerangan tanda amaran, langkah NSRC 997 / Semak Mule, tampal mesej mencurigakan, atau semak entiti di /ai/entity-assistant.",
+                    "zh": f"接续上一轮话题（“{snippet}...”）: 您可以继续询问具体识别特征、NSRC 997 / Semak Mule 应对步骤、粘贴可疑信息进行风险评分，或在 /ai/entity-assistant 核实实体。",
+                }[lang]
+
     # unknown_fallback — polite & helpful, NEVER dumps an unrelated Admin snapshot!
     return {
         "en": (
@@ -1281,7 +1322,15 @@ def chat_with_assistant(
         }
 
     intent = _classify_chat_intent(clean_msg)
-    ctx = _safe_user_context(user) if intent in ("malaysian_scam_trends", "platform_stats", "fraud_report_help", "case_investigation") else {"role": role}
+    from backend.services.ai_provider import get_ai_config
+    cfg = get_ai_config()
+    needs_db_ctx = (
+        cfg["ollama_selected"]
+        or cfg["live_available"]
+        or intent in ("malaysian_scam_trends", "platform_stats", "fraud_report_help", "case_investigation")
+    )
+    ctx = _safe_user_context(user) if needs_db_ctx else {"role": role}
+    ctx_with_history = {**ctx, "_history": history}
 
     def _fallback_chat() -> str:
         return _build_local_chat_reply(
@@ -1289,7 +1338,7 @@ def chat_with_assistant(
             message=clean_msg,
             lang=lang,
             role=role,
-            ctx=ctx,
+            ctx=ctx_with_history,
             user=user,
         )
 

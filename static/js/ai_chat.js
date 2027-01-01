@@ -134,12 +134,20 @@
     function updateModeBadge(statusData) {
         const { modeBadge } = getEls();
         if (!modeBadge || !statusData) return;
-        const isLive = statusData.provider_mode === "live_gemini";
-        modeBadge.className = `ai-mode-badge ${isLive ? "" : "fallback"}`;
-        modeBadge.textContent = isLive ? "Gemini Live" : "Local Engine";
-        modeBadge.title = isLive
-            ? `Model: ${statusData.model || "gemini"}`
-            : "GEMINI_API_KEY not configured — using local rule-based analysis.";
+        const mode = statusData.provider_mode;
+        const isLive = mode === "live_gemini";
+        const isOllama = mode === "local_ollama";
+        modeBadge.className = `ai-mode-badge ${(isLive || isOllama) ? "" : "fallback"}`;
+        if (isOllama) {
+            modeBadge.textContent = `Local AI (${statusData.model || "Ollama"})`;
+            modeBadge.title = `Local generative model running via Ollama (${statusData.model || "local"}) — zero external API calls.`;
+        } else if (isLive) {
+            modeBadge.textContent = "Gemini Live";
+            modeBadge.title = `Model: ${statusData.model || "gemini"}`;
+        } else {
+            modeBadge.textContent = "Local Rule Engine";
+            modeBadge.title = "Deterministic FraudShieldMY rule engine — zero external API calls.";
+        }
     }
 
     async function fetchStatus() {
@@ -187,7 +195,12 @@
                 },
             });
             loadingEl.remove();
-            const label = res.provider_mode === "live_gemini" ? "Gemini AI (Unverified)" : "Local Engine (Unverified)";
+            const label =
+                res.provider_mode === "live_gemini"
+                    ? "Gemini AI · Advisory"
+                    : res.provider_mode === "local_ollama"
+                        ? "Local Generative AI · Advisory"
+                        : "Rule Engine · Advisory";
             appendMessageBubble("assistant", res.text || "No response generated.", label);
             history.push({ role: "assistant", content: res.text || "", meta: label });
             saveHistory();
