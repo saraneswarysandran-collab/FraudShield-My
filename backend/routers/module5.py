@@ -198,6 +198,7 @@ def module5_notifications_page(
             search=search,
             notif_type=notif_type,
             status=status,
+            user=user,
         )
     except Exception as exc:
         payload = {
@@ -234,7 +235,7 @@ def module5_mark_alert_read(
         require_api_roles(ROLE_ADMIN, ROLE_INVESTIGATOR)
     ),
 ):
-    mark_alert_read(alert_id)
+    mark_alert_read(alert_id, user=user)
 
     return RedirectResponse(
         url="/module5/notifications",
@@ -271,6 +272,7 @@ def api_module5_notifications(
         search=search,
         notif_type=notif_type,
         status=status,
+        user=user,
     )
 
 
@@ -279,7 +281,7 @@ def api_module5_mark_alert_read(
     alert_id: int,
     user: dict = staff_read,
 ):
-    result = mark_alert_read(alert_id)
+    result = mark_alert_read(alert_id, user=user)
 
     if not result["updated"]:
         raise HTTPException(
@@ -377,12 +379,12 @@ def list_notification_records(
     notif_type: Optional[str] = None,
     user: dict = staff_read,
 ):
-    return list_notifications(search, status, is_read, notif_type)
+    return list_notifications(search, status, is_read, notif_type, user=user)
 
 
 @router.get("/module5/api/notification-records/{notif_id}")
 def notification_record_detail(notif_id: int, user: dict = staff_read):
-    row = get_notification(notif_id)
+    row = get_notification(notif_id, user=user)
     if row is None:
         raise HTTPException(status_code=404, detail="Notification not found.")
     return row

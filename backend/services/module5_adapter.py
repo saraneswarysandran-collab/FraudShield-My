@@ -9,6 +9,7 @@ from fastapi import HTTPException
 
 from backend.database.mysql import get_connection as get_mysql_connection
 from backend.database.postgresql import get_connection as get_postgresql_connection
+from backend.services.notification_service import _build_visibility_clause
 
 logger = logging.getLogger("fraudshield.module5")
 
@@ -218,31 +219,50 @@ def _live_get_monthly_trends() -> list[dict[str, Any]]:
         conn.close()
 
 
-def _live_get_notifications() -> list[dict[str, Any]]:
+def _visibility_for_caller(user: dict[str, Any] | None) -> tuple[str, tuple[Any, ...]]:
+    """Fail-closed wrapper around Stage 6 notification visibility rules."""
+    if not user:
+        return ("FALSE", ())
+    return _build_visibility_clause(user)
+
+
+def _live_get_notifications(user: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    vis_sql, vis_params = _visibility_for_caller(user)
     conn = get_postgresql_connection()
     cursor = conn.cursor()
     try:
-        cursor.execute("""
+        cursor.execute(
+            f"""
             SELECT notif_id, staffid, reportid, notif_type, message,
                    is_read, created_at, notification_status, resolved_at
             FROM fraud_notification
+            WHERE {vis_sql}
             ORDER BY created_at DESC, notif_id DESC
-        """)
+            """,
+            vis_params,
+        )
         return _rows_as_dicts(cursor, list(cursor.fetchall()))
     finally:
         cursor.close()
         conn.close()
 
 
-def _live_mark_notification_read(notif_id: int) -> bool:
+def _live_mark_notification_read(
+    notif_id: int,
+    user: dict[str, Any] | None = None,
+) -> bool:
+    vis_sql, vis_params = _visibility_for_caller(user)
     conn = get_postgresql_connection()
     cursor = conn.cursor()
     try:
-        cursor.execute("""
+        cursor.execute(
+            f"""
             UPDATE fraud_notification
             SET is_read = TRUE
-            WHERE notif_id = %s
-        """, (int(notif_id),))
+            WHERE notif_id = %s AND {vis_sql}
+            """,
+            (int(notif_id),) + vis_params,
+        )
         updated = cursor.rowcount > 0
         conn.commit()
         return updated
@@ -540,6 +560,7 @@ def get_notifications_payload(
     search: str = "",
     notif_type: str = "",
     status: str = "",
+    user: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     mode = get_data_mode()
     source_rows: list[dict[str, Any]]
@@ -551,7 +572,7 @@ def get_notifications_payload(
 
     if mode in ("live", "auto"):
         try:
-            raw_rows = _live_get_notifications()
+            raw_rows = _live_get_notifications(user=user)
             source_rows = []
             for row in raw_rows:
                 notification_status = _text(row.get("notification_status")).strip().lower()
@@ -623,15 +644,18 @@ def get_notifications_payload(
     }
 
 
-def mark_alert_read(alert_id: int) -> dict[str, Any]:
+def mark_alert_read(
+    alert_id: int,
+    user: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     mode = get_data_mode()
     if mode == "live":
-        updated = _live_mark_notification_read(alert_id)
+        updated = _live_mark_notification_read(alert_id, user=user)
         return {"updated": updated, "data_source": "live"}
 
     if mode == "auto":
         try:
-            updated = _live_mark_notification_read(alert_id)
+            updated = _live_mark_notification_read(alert_id, user=user)
             return {"updated": updated, "data_source": "live"}
         except Exception:
             pass
@@ -730,9 +754,16 @@ def create_notification(data: dict):
     """, (data.get("staffid"), data["reportid"], data["notif_type"].strip(), data["message"].strip()))
 
 
-def list_notifications(search=None, status=None, is_read=None, notif_type=None):
-    sql = "SELECT * FROM fraud_notification WHERE TRUE"
-    params = []
+def list_notifications(
+    search=None,
+    status=None,
+    is_read=None,
+    notif_type=None,
+    user: dict[str, Any] | None = None,
+):
+    vis_sql, vis_params = _visibility_for_caller(user)
+    sql = f"SELECT * FROM fraud_notification WHERE {vis_sql}"
+    params = list(vis_params)
     if search:
         sql += " AND (message ILIKE %s OR notif_type ILIKE %s OR CAST(reportid AS TEXT) ILIKE %s)"
         params.extend([f"%{search}%", f"%{search}%", f"%{search}%"])
@@ -749,8 +780,12 @@ def list_notifications(search=None, status=None, is_read=None, notif_type=None):
     return _pg_all(sql, tuple(params))
 
 
-def get_notification(notif_id: int):
-    return _pg_one("SELECT * FROM fraud_notification WHERE notif_id = %s", (notif_id,))
+def get_notification(notif_id: int, user: dict[str, Any] | None = None):
+    vis_sql, vis_params = _visibility_for_caller(user)
+    return _pg_one(
+        f"SELECT * FROM fraud_notification WHERE notif_id = %s AND {vis_sql}",
+        (notif_id,) + vis_params,
+    )
 
 
 def update_notification(notif_id: int, fields: dict):

@@ -1597,5 +1597,176 @@ class TestPhase3AI(unittest.TestCase):
             self.assertEqual(dupes, [], f"Duplicate HTML IDs for {role}: {dupes}")
 
 
+class TestModule5LegacyNotificationSecurity(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(app)
+        notif_patcher = patch(
+            "backend.services.notification_events.emit_notification",
+            return_value={"created": False, "duplicate": False, "notification": None},
+        )
+        notif_patcher.start()
+        self.addCleanup(notif_patcher.stop)
+
+    def test_legacy_list_and_detail_apply_visibility_clause_and_fail_closed(self):
+        from backend.services.module5_adapter import get_notification, list_notifications
+
+        # Fail closed when user is omitted
+        with patch("backend.services.module5_adapter._pg_all", return_value=[]) as m_all:
+            list_notifications(user=None)
+            sql, params = m_all.call_args[0]
+            self.assertIn("WHERE FALSE", sql)
+            self.assertEqual(params, ())
+
+        # INVESTIGATOR gets private staffid OR explicit broadcast OR ALL broadcast
+        inv_user = {"role": "INVESTIGATOR", "user_id": 7}
+        with patch("backend.services.module5_adapter._pg_all", return_value=[]) as m_all:
+            list_notifications(search="phishing", user=inv_user)
+            sql, params = m_all.call_args[0]
+            self.assertIn("recipient_role = 'INVESTIGATOR' AND is_broadcast = FALSE AND staffid = %s", sql)
+            self.assertIn("recipient_role = 'INVESTIGATOR' AND is_broadcast = TRUE AND staffid IS NULL", sql)
+            self.assertIn("recipient_role = 'ALL' AND is_broadcast = TRUE", sql)
+            self.assertEqual(params[0], 7)
+
+        # ADMIN retains ADMIN, ALL, and legacy NULL visibility
+        admin_user = {"role": "ADMIN", "user_id": 1}
+        with patch("backend.services.module5_adapter._pg_all", return_value=[]) as m_all:
+            list_notifications(user=admin_user)
+            sql, _ = m_all.call_args[0]
+            self.assertIn("recipient_role IN ('ADMIN', 'ALL') OR recipient_role IS NULL", sql)
+
+        # USER restricted strictly to own personal non-broadcast rows
+        pub_user = {"role": "USER", "user_id": 42}
+        with patch("backend.services.module5_adapter._pg_one", return_value=None) as m_one:
+            get_notification(99, user=pub_user)
+            sql, params = m_one.call_args[0]
+            self.assertIn("recipient_role = 'USER' AND user_id = %s AND is_broadcast = FALSE", sql)
+            self.assertEqual(params, (99, 42))
+
+    def test_legacy_routes_enforce_role_and_return_generic_404(self):
+        # USER blocked from all legacy /module5 notification endpoints
+        _login_as(self.client, "USER", 42, "m5_sec_user")
+        self.assertEqual(self.client.get("/module5/api/notifications").status_code, 403)
+        self.assertEqual(self.client.get("/module5/api/notification-records").status_code, 403)
+        self.assertEqual(self.client.get("/module5/api/notification-records/1").status_code, 403)
+        self.assertEqual(self.client.post("/module5/api/notifications/1/read").status_code, 403)
+
+        # INVESTIGATOR passes caller user into detail/list/mark-read; unauthorised returns generic 404
+        _login_as(self.client, "INVESTIGATOR", 7, "m5_sec_inv")
+        with patch("backend.routers.module5.get_notification", return_value=None) as m_get:
+            r404 = self.client.get("/module5/api/notification-records/999")
+            self.assertEqual(r404.status_code, 404)
+            self.assertEqual(r404.json()["detail"], "Notification not found.")
+            self.assertEqual(m_get.call_args.kwargs["user"]["user_id"], 7)
+
+        with patch("backend.routers.module5.list_notifications", return_value=[]) as m_list:
+            r_list = self.client.get("/module5/api/notification-records")
+            self.assertEqual(r_list.status_code, 200)
+            self.assertEqual(m_list.call_args.kwargs["user"]["role"], "INVESTIGATOR")
+
+        with patch("backend.routers.module5.mark_alert_read", return_value={"updated": False, "data_source": "live"}) as m_mr:
+            r_mr = self.client.post("/module5/api/notifications/999/read")
+            self.assertEqual(r_mr.status_code, 404)
+            self.assertEqual(r_mr.json()["detail"], "Alert not found.")
+            self.assertEqual(m_mr.call_args.kwargs["user"]["user_id"], 7)
+
+        with patch("backend.routers.module5.get_notifications_payload", return_value={"alerts": [], "total_alerts": 0, "unread_alerts": 0, "resolved_alerts": 0, "notification_types": [], "data_source": "live", "mode_note": None}) as m_gp:
+            r_gp = self.client.get("/module5/api/notifications")
+            self.assertEqual(r_gp.status_code, 200)
+            self.assertEqual(m_gp.call_args.kwargs["user"]["user_id"], 7)
+
+    def test_live_mark_read_scopes_sql_update_by_visibility(self):
+        from unittest.mock import MagicMock
+        from backend.services.module5_adapter import _live_mark_notification_read
+
+        conn = MagicMock()
+        cur = MagicMock()
+        cur.rowcount = 0
+        conn.cursor.return_value = cur
+
+        with patch("backend.services.module5_adapter.get_postgresql_connection", return_value=conn):
+            updated = _live_mark_notification_read(55, user={"role": "INVESTIGATOR", "user_id": 7})
+        self.assertFalse(updated)
+        sql, params = cur.execute.call_args[0]
+        self.assertIn("WHERE notif_id = %s AND", sql)
+        self.assertIn("staffid = %s", sql)
+        self.assertEqual(params, (55, 7))
+
+    def test_module5_fraud_analyze_crud_validation_and_rbac(self):
+        _login_as(self.client, "INVESTIGATOR", 7, "m5_an_inv")
+        self.assertEqual(
+            self.client.post("/module5/api/analytics/records", json={
+                "fraudtypeid": 1, "total_report": 2, "total_loss_amount": 100.0,
+                "total_suspicious": 1, "total_neutralized": 0,
+                "period_type": "Monthly", "period_start": "2027-01-01", "period_end": "2027-01-31",
+            }).status_code,
+            403,
+        )
+
+        _login_as(self.client, "ADMIN", 1, "m5_an_admin")
+        # period_end <= period_start -> 400
+        bad_period = self.client.post("/module5/api/analytics/records", json={
+            "fraudtypeid": 1, "total_report": 2, "total_loss_amount": 100.0,
+            "total_suspicious": 1, "total_neutralized": 0,
+            "period_type": "Monthly", "period_start": "2027-02-01", "period_end": "2027-01-01",
+        })
+        self.assertEqual(bad_period.status_code, 400)
+
+        # Negative metric -> 422
+        bad_num = self.client.post("/module5/api/analytics/records", json={
+            "fraudtypeid": 1, "total_report": -1, "total_loss_amount": 100.0,
+            "total_suspicious": 0, "total_neutralized": 0,
+            "period_type": "Monthly", "period_start": "2027-01-01", "period_end": "2027-01-31",
+        })
+        self.assertEqual(bad_num.status_code, 422)
+
+        # Partial date filter -> 400
+        self.assertEqual(self.client.get("/module5/api/analytics/records?period_start=2027-01-01").status_code, 400)
+
+        sample = {"analyze_id": 10, "fraudtypeid": 1, "total_report": 2}
+        with patch("backend.routers.module5.create_analytics", return_value=sample), \
+             patch("backend.routers.module5.list_analytics", return_value=[sample]), \
+             patch("backend.routers.module5.get_analytics_record", return_value=sample), \
+             patch("backend.routers.module5.update_analytics", return_value=sample), \
+             patch("backend.routers.module5.delete_analytics", return_value=True):
+            self.assertEqual(self.client.post("/module5/api/analytics/records", json={
+                "fraudtypeid": 1, "total_report": 2, "total_loss_amount": 100.0,
+                "total_suspicious": 1, "total_neutralized": 0,
+                "period_type": "Monthly", "period_start": "2027-01-01", "period_end": "2027-01-31",
+            }).status_code, 201)
+            self.assertEqual(self.client.get("/module5/api/analytics/records").status_code, 200)
+            self.assertEqual(self.client.get("/module5/api/analytics/records/10").status_code, 200)
+            self.assertEqual(self.client.put("/module5/api/analytics/records/10", json={"total_report": 5}).status_code, 200)
+            self.assertEqual(self.client.delete("/module5/api/analytics/records/10").status_code, 200)
+
+    def test_module5_neutralized_crud_validation_and_rbac(self):
+        _login_as(self.client, "INVESTIGATOR", 7, "m5_neut_inv")
+        self.assertEqual(self.client.post("/module5/api/neutralized", json={
+            "notif_id": 1, "suspiciousid": 1, "action_taken": "Blocked", "staffid": 1,
+        }).status_code, 403)
+
+        _login_as(self.client, "ADMIN", 1, "m5_neut_admin")
+        # Invalid FK IDs / empty action -> 422
+        self.assertEqual(self.client.post("/module5/api/neutralized", json={
+            "notif_id": 0, "suspiciousid": 1, "action_taken": "Blocked", "staffid": 1,
+        }).status_code, 422)
+        self.assertEqual(self.client.post("/module5/api/neutralized", json={
+            "notif_id": 1, "suspiciousid": 1, "action_taken": "", "staffid": 1,
+        }).status_code, 422)
+
+        sample = {"neutralizedid": 4, "notif_id": 1, "suspiciousid": 2, "action_taken": "Suspended"}
+        with patch("backend.routers.module5.create_neutralized", return_value=sample), \
+             patch("backend.routers.module5.list_neutralized", return_value=[sample]), \
+             patch("backend.routers.module5.get_neutralized", return_value=sample), \
+             patch("backend.routers.module5.update_neutralized", return_value=sample), \
+             patch("backend.routers.module5.delete_neutralized", return_value=True):
+            self.assertEqual(self.client.post("/module5/api/neutralized", json={
+                "notif_id": 1, "suspiciousid": 2, "action_taken": "Suspended", "staffid": 1,
+            }).status_code, 201)
+            self.assertEqual(self.client.get("/module5/api/neutralized").status_code, 200)
+            self.assertEqual(self.client.get("/module5/api/neutralized/4").status_code, 200)
+            self.assertEqual(self.client.put("/module5/api/neutralized/4", json={"action_taken": "Closed"}).status_code, 200)
+            self.assertEqual(self.client.delete("/module5/api/neutralized/4").status_code, 200)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
