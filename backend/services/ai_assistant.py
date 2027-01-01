@@ -801,8 +801,461 @@ def get_fraud_intelligence(
 
 
 # ==========================================================
-# PHASE 3A — ROLE-AWARE AI CHATBOT
+# PHASE 3A — ROLE-AWARE AI CHATBOT (INTENT CLASSIFICATION)
 # ==========================================================
+
+_QUESTION_FRAME_RE = re.compile(
+    r"\b(how\s+(do|can|to|should)\s+(i|we)|what\s+(is|are|does|do)|explain|tell\s+me\s+about|"
+    r"why\s+do|tips?\s+(to|for)|guide|bagaimana|apa\s+itu|apakah|terangkan|cara\s+(mengenal|elak|lapor))\b|"
+    r"(如何|怎么|什么是|解释|为什么|有哪些)",
+    re.I,
+)
+
+
+def _classify_chat_intent(message: str) -> str:
+    """
+    Classify user chat messages into clear intents so the Local Engine answers
+    the actual question instead of dumping generic snapshots or misclassifying
+    educational questions as pasted scam SMS messages.
+    """
+    text = (message or "").strip()
+    low = text.lower()
+    has_question_frame = bool(_QUESTION_FRAME_RE.search(text))
+
+    # 1. Greetings / identity / capabilities
+    if re.match(
+        r"^(hi|hello|hey|good\s+(morning|afternoon|evening)|greetings|hai|helo|salam|"
+        r"assalamualaikum|你好|您好|嗨)\b[\s!,.?]*$",
+        low,
+    ) or any(p in low for p in (
+        "who are you", "what can you do", "help me", "siapa kamu", "apa yang boleh",
+        "你是谁", "你能做什么", "怎么使用",
+    )):
+        return "greeting_help"
+
+    # 2. Malaysian scam trends / national ranking questions
+    if any(p in low for p in (
+        "highest rated scam", "highest scam", "biggest scam", "top scam", "most common scam",
+        "worst scam", "scam ranking", "ranked scam", "scam trend", "malaysia scam",
+        "malaysia's scam", "scams in malaysia", "scam paling tinggi", "scam terbesar",
+        "trend penipuan", "penipuan tertinggi", "penipuan paling", "马来西亚", "最高诈骗",
+        "最大诈骗", "常见诈骗", "诈骗趋势",
+    )):
+        return "malaysian_scam_trends"
+
+    # 3. Urgent prevention / post-scam response
+    if any(p in low for p in (
+        "clicked a link", "clicked link", "clicking a phishing", "already transferred",
+        "got scammed", "been scammed", "lost money", "how to protect", "protect myself",
+        "prevent scam", "what should i do", "kill switch", "nsrc", "997",
+        "tertekan pautan", "menekan pautan", "sudah transfer", "telah dipindahkan",
+        "ditipu", "cara elak", "melindungi", "点击了链接", "转账了", "被骗", "预防", "如何防范",
+    )):
+        return "scam_prevention"
+
+    # 4. Investigation / case / evidence guidance
+    if any(p in low for p in (
+        "open case", "assigned case", "case status", "case summary", "investigation note",
+        "note template", "template", "document digital evidence", "module 3", "module 4",
+        "kes terbuka", "nota siasatan", "templat", "bukti digital", "案件", "调查记录", "模板", "电子证据",
+    )):
+        return "case_investigation"
+
+    # 5. Entity verification intent (check URL / phone / email / org)
+    if any(p in low for p in (
+        "check phone", "check url", "check link", "check email", "check number",
+        "verify phone", "verify url", "verify number", "verify bank", "verify company",
+        "semak nombor", "semak akaun", "semak pautan", "semak emel", "核实", "查电话", "查网址", "查账号",
+    )) or (
+        not has_question_frame
+        and re.search(r"(https?://\S+|\b\+?601\d{7,9}\b|\b[\w.+-]+@[\w-]+\.[\w.-]+\b)", text)
+        and len(text.split()) <= 12
+    ):
+        return "entity_verification"
+
+    # 6. Platform statistics (explicit request only!)
+    if any(p in low for p in (
+        "platform stat", "statistics", "how many report", "total report", "total loss",
+        "pending verification", "alert overview", "risk-level overview", "fraud trend",
+        "highest activity", "reduce pending", "statistik", "berapa laporan", "jumlah kerugian",
+        "pengesahan tertunda", "统计", "多少举报", "损失总额", "待核实", "概览",
+    )):
+        return "platform_stats"
+
+    # 7. Fraud report submission & statuses
+    if any(p in low for p in (
+        "submit a fraud report", "submit report", "how to report", "report status",
+        "my report", "statuses mean", "what do the different report", "hantar laporan",
+        "status laporan", "laporan saya", "提交诈骗举报", "提交举报", "举报状态", "我的举报",
+    )):
+        return "fraud_report_help"
+
+    # 8. Scam education ("how do I spot...", "what is Macau scam / phishing...")
+    if any(p in low for p in (
+        "how do i spot", "how to spot", "how to identify", "how to recognize",
+        "macau scam", "love scam", "job scam", "investment scam", "phishing",
+        "mule account", "common indicators", "akaun keldai", "pancingan data",
+        "如何识别", "澳门骗局", "钓鱼诈骗", "钱骡", "特征",
+    )) or (
+        has_question_frame
+        and any(p in low for p in ("scam", "fraud", "pdrm", "lhdn", "apk", "otp", "penipuan", "诈骗"))
+    ):
+        return "scam_education"
+
+    # 9. Pasted suspicious message (only if NOT framed as an educational question)
+    if not has_question_frame:
+        heur = _run_scam_heuristics(text, "en")
+        if heur["risk_score"] >= 20 and heur["findings"]:
+            return "pasted_message_analysis"
+
+    return "unknown_fallback"
+
+
+def _build_local_chat_reply(
+    *,
+    intent: str,
+    message: str,
+    lang: str,
+    role: str,
+    ctx: dict[str, Any],
+    user: dict[str, Any],
+) -> str:
+    low = message.lower()
+
+    if intent == "greeting_help":
+        if lang == "ms":
+            return (
+                "Hai! Saya Pembantu AI FraudShieldMY (Enjin Tempatan). Saya boleh membantu anda dengan:\n"
+                "• Pendidikan & pencegahan penipuan di Malaysia\n"
+                "• Analisis mesej SMS/WhatsApp/e-mel mencurigakan yang ditampal\n"
+                "• Panduan menghantar laporan & maksud status laporan\n"
+                "• Semakan entiti mencurigakan (nombor telefon, URL, e-mel)\n"
+                + ("• Ringkasan statistik platform & templat nota siasatan\n" if role in (ROLE_ADMIN, ROLE_INVESTIGATOR) else "")
+                + "Nota: Tiada panggilan API luar dibuat."
+            )
+        if lang == "zh":
+            return (
+                "您好！我是 FraudShieldMY 本地 AI 助手，我可以协助您：\n"
+                "• 了解马来西亚常见诈骗类型与防范知识\n"
+                "• 分析您粘贴的可疑短信、WhatsApp 或邮件风险\n"
+                "• 指导提交诈骗举报与解释举报状态\n"
+                "• 核实可疑电话、网址或电子邮件\n"
+                + ("• 查看权限范围内的平台统计与调查记录模板\n" if role in (ROLE_ADMIN, ROLE_INVESTIGATOR) else "")
+                + "注：当前为本地分析引擎，不会调用外部付费 API。"
+            )
+        return (
+            "Hello! I am the FraudShieldMY AI Assistant (Local Engine). I can help you with:\n"
+            "• Malaysian scam education & prevention tips\n"
+            "• Analysing pasted suspicious SMS, WhatsApp, or email messages\n"
+            "• Fraud reporting steps & report status meanings\n"
+            "• Entity verification guidance (phone, URL, email, organisation)\n"
+            + ("• Authorised platform statistics & investigation note templates\n" if role in (ROLE_ADMIN, ROLE_INVESTIGATOR) else "")
+            + "Note: Running locally with no external API calls."
+        )
+
+    if intent == "malaysian_scam_trends":
+        db_note = ""
+        if role in (ROLE_ADMIN, ROLE_INVESTIGATOR):
+            m2 = ctx.get("module2_summary") or {}
+            cats = m2.get("top_categories") or []
+            total = m2.get("total_reports")
+            loss = m2.get("total_loss_rm", 0)
+            src = m2.get("data_source", "unavailable")
+            if total is not None and cats:
+                top_name, top_cnt = cats[0]
+                if lang == "ms":
+                    db_note = (
+                        f"\n\nData dalaman FraudShieldMY ({src}): buat masa ini terdapat {total} laporan "
+                        f"(anggaran kerugian RM {loss:,.2f}); kategori paling tinggi dalam pangkalan data kita ialah "
+                        f"{top_name} ({top_cnt} laporan). Ini ialah rekod platform tempatan, bukan kedudukan rasmi kebangsaan."
+                    )
+                elif lang == "zh":
+                    db_note = (
+                        f"\n\nFraudShieldMY 内部数据库记录（{src}）：目前共 {total} 起举报"
+                        f"（申报损失 RM {loss:,.2f}），当前库内最高类别为 {top_name}（{top_cnt} 起）。"
+                        "请注意这仅代表本平台数据，而非全国官方排名。"
+                    )
+                else:
+                    db_note = (
+                        f"\n\nInside FraudShieldMY's own database ({src}): {total} report(s) are currently recorded "
+                        f"(RM {loss:,.2f} total declared loss), and the top internal category is {top_name} ({top_cnt} report(s)). "
+                        "These are internal platform records, not an official national ranking."
+                    )
+        if lang == "ms":
+            return (
+                "FraudShieldMY tidak menyimpan kedudukan rasmi kebangsaan untuk kes penipuan paling tinggi di Malaysia, "
+                "jadi saya tidak akan mereka sebarang statistik atau ranking.\n"
+                "Kategori penipuan utama yang kerap dilaporkan di Malaysia termasuk: Macau Scam (penyamar PDRM/LHDN/mahkamah), "
+                "pancingan data & fail APK perbankan, penipuan pelaburan, penipuan kerja dalam talian, e-dagang, dan love scam."
+                + db_note
+            )
+        if lang == "zh":
+            return (
+                "FraudShieldMY 并未维护马来西亚全国官方诈骗案例排名，因此我不会编造任何具体排名或数据。\n"
+                "马来西亚常见的高发诈骗类型包括：澳门骗局（冒充警察/税收局/法庭）、钓鱼链接与银行木马 APK、"
+                "虚假投资理财、兼职刷单/求职诈骗、网购诈骗与爱情诈骗。"
+                + db_note
+            )
+        return (
+            "FraudShieldMY does not maintain an official national ranking of Malaysia's highest-rated scam cases, "
+            "so I will not invent one or guess external statistics.\n"
+            "Common major scam categories frequently seen in Malaysia include: Macau Scam impersonation (PDRM/LHDN/courts), "
+            "banking phishing links & APK malware, investment scams, online job scams, e-commerce scams, and love scams."
+            + db_note
+        )
+
+    if intent == "scam_prevention":
+        steps = _SAFE_STEPS[lang]
+        joined = "\n".join(f"{idx}. {s}" for idx, s in enumerate(steps, start=1))
+        header = {
+            "en": "Recommended immediate scam-prevention & response steps (Malaysia):",
+            "ms": "Langkah pencegahan & tindakan segera yang disyorkan (Malaysia):",
+            "zh": "建议立即采取的防骗与应对步骤（马来西亚）：",
+        }[lang]
+        return f"{header}\n{joined}"
+
+    if intent == "scam_education":
+        if any(k in low for k in ("pdrm", "lhdn", "macau", "polis", "court", "mahkamah", "澳门", "警察", "税收")):
+            return {
+                "en": (
+                    "How to spot a fake PDRM / LHDN / Macau Scam call:\n"
+                    "• Real police, LHDN, and banks do NOT threaten immediate arrest over the phone or demand transfers to a 'safe account'.\n"
+                    "• Calls claiming you have unpaid tax or an arrest warrant and transferring you between 'officers' are classic impersonation tactics.\n"
+                    "• Hang up immediately, never share OTP/TAC codes, and call back using an official number from a government website or your bank card."
+                ),
+                "ms": (
+                    "Cara mengenal pasti panggilan penipuan PDRM / LHDN / Macau Scam:\n"
+                    "• Pihak polis, LHDN, atau bank sebenar TIDAK mengugut tangkapan segera melalui telefon atau meminta pindahan ke 'akaun selamat'.\n"
+                    "• Panggilan yang menyambungkan anda dari satu 'pegawai' ke pegawai lain ialah taktik penyamaran biasa.\n"
+                    "• Letak telefon segera, jangan kongsi OTP/TAC, dan hubungi semula melalui nombor rasmi."
+                ),
+                "zh": (
+                    "如何识别冒充警察（PDRM）/税收局（LHDN）/澳门骗局电话：\n"
+                    "• 真正的警方、税收局或银行绝不会在电话中威胁立即逮捕，也不会要求转账到所谓“安全账户”。\n"
+                    "• 声称您拖欠税款或有通缉令并多次“转接官员”是典型的冒充套路。\n"
+                    "• 请立即挂断，绝不透露验证码（OTP/TAC），并通过官网或银行卡背面的官方号码回拨核实。"
+                ),
+            }[lang]
+        if any(k in low for k in ("phishing", "mule", "akaun keldai", "apk", "钓鱼", "钱骡")):
+            return {
+                "en": (
+                    "Key links between phishing & mule bank accounts:\n"
+                    "• Phishing messages use urgency, shortened URLs, or fake APK installers to steal bank logins or OTP/TAC codes.\n"
+                    "• Stolen funds are quickly routed through recruited 'mule' accounts to hide the scammer's identity.\n"
+                    "• Always inspect domains closely, avoid sideloading APKs, and check unfamiliar bank accounts via Semak Mule (semakmule.rmp.gov.my)."
+                ),
+                "ms": (
+                    "Kaitan antara pancingan data & akaun keldai:\n"
+                    "• Mesej pancingan data menggunakan tekanan kecemasan, pautan pendek, atau fail APK palsu untuk mencuri log masuk bank dan OTP/TAC.\n"
+                    "• Wang mangsa dipindahkan melalui akaun keldai bagi menyembunyikan identiti penipu.\n"
+                    "• Semak domain dengan teliti, elak fail APK, dan semak akaun bank di Semak Mule (semakmule.rmp.gov.my)."
+                ),
+                "zh": (
+                    "钓鱼诈骗与钱骡银行账户的常见关联：\n"
+                    "• 钓鱼信息通过制造紧迫感、短链接或伪造 APK 来窃取网银登录凭据与 OTP/TAC 验证码。\n"
+                    "• 被盗资金通常会迅速经由“钱骡账户”分层转移以掩盖诈骗者身份。\n"
+                    "• 请仔细核实网址域名、拒绝安装未知 APK，并在 Semak Mule 查询陌生银行账户。"
+                ),
+            }[lang]
+        return {
+            "en": (
+                "Common scam warning signs to watch for:\n"
+                "• Pressure to act immediately or threats of frozen accounts / legal action.\n"
+                "• Requests for OTP/TAC codes, passwords, deposits, or transfers to personal accounts.\n"
+                "• Unrealistic profits, lottery wins, or suspicious shortened links / APK downloads.\n"
+                "You can paste a suspicious message here or use AI Studio → Scam Risk Analyser for a structured risk check."
+            ),
+            "ms": (
+                "Tanda amaran penipuan yang perlu diawasi:\n"
+                "• Tekanan bertindak segera atau ugutan akaun dibekukan / tindakan undang-undang.\n"
+                "• Permintaan kod OTP/TAC, kata laluan, deposit, atau pindahan ke akaun peribadi.\n"
+                "• Pulangan tidak realistik, hadiah loteri, atau pautan pendek / fail APK mencurigakan.\n"
+                "Anda boleh menampal mesej di sini atau gunakan AI Studio → Scam Risk Analyser."
+            ),
+            "zh": (
+                "需要警惕的常见诈骗信号：\n"
+                "• 催促您立即操作，或威胁冻结账户/采取法律行动。\n"
+                "• 索要 OTP/TAC 验证码、密码、保证金或向个人账户转账。\n"
+                "• 承诺不切实际的高回报、虚假中奖，或包含可疑短链接/APK 下载。\n"
+                "您可以直接粘贴可疑信息，或使用 AI Studio → Scam Risk Analyser 进行结构化评估。"
+            ),
+        }[lang]
+
+    if intent == "entity_verification":
+        inline_match = re.search(r"(https?://\S+|\b\+?601\d{7,9}\b|\b[\w.+-]+@[\w-]+\.[\w.-]+\b)", message)
+        if inline_match:
+            val = inline_match.group(1)
+            etype = "url" if val.lower().startswith("http") else ("email" if "@" in val else "phone")
+            ent_res = verify_entity_with_ai(
+                entity_type=etype,
+                entity_value=val,
+                context="inline chat check",
+                language=lang,
+                user=user,
+            )
+            return ent_res["summary"]
+        return {
+            "en": "To check a suspicious phone number, URL, email, or organisation against FraudShieldMY's database, open AI Studio → Entity Verification Assistant (/ai/entity-assistant). For official police bank/phone checks, also visit Semak Mule (semakmule.rmp.gov.my).",
+            "ms": "Untuk menyemak nombor telefon, URL, e-mel, atau organisasi mencurigakan, buka AI Studio → Entity Verification Assistant (/ai/entity-assistant). Anda juga boleh semak di Semak Mule (semakmule.rmp.gov.my).",
+            "zh": "如需核实可疑电话、网址、邮箱或机构名称，请前往 AI Studio → Entity Verification Assistant（/ai/entity-assistant），也可同时通过官方 Semak Mule 平台查询。",
+        }[lang]
+
+    if intent == "case_investigation":
+        if role == ROLE_USER:
+            return {
+                "en": "Case & investigation records (Modules 3 & 4) are restricted to authorised Investigators and Administrators. You can track your own submitted fraud reports in Module 2 → My Fraud Reports.",
+                "ms": "Rekod kes & siasatan (Modul 3 & 4) terhad kepada Penyiasat dan Pentadbir yang dibenarkan sahaja. Anda boleh menyemak laporan anda sendiri di Modul 2 → My Fraud Reports.",
+                "zh": "案件与调查记录（模块 3 与模块 4）仅限授权调查员与管理员访问。您可以在模块 2 → 我的诈骗举报 中查看自己的举报进度。",
+            }[lang]
+        if any(k in low for k in ("note", "template", "nota", "templat", "模板", "记录")):
+            return {
+                "en": (
+                    "Structured Investigation Note Template:\n"
+                    "1. Case / Report Ref:\n2. Scam Channel & Claimed Entity:\n"
+                    "3. Key Indicators (urgency, payment method, links/APKs):\n"
+                    "4. Linked Evidence IDs (Module 4 — omit raw paths/secrets):\n"
+                    "5. Recommended Status & Next Action."
+                ),
+                "ms": (
+                    "Templat Nota Siasatan Berstruktur:\n"
+                    "1. Rujukan Kes / Laporan:\n2. Saluran & Entiti yang Disamar:\n"
+                    "3. Petunjuk Utama (kecemasan, bayaran, pautan/APK):\n"
+                    "4. ID Bukti Berkaitan (Modul 4 — elak laluan fail/rahsia):\n"
+                    "5. Cadangan Status & Tindakan Seterusnya."
+                ),
+                "zh": (
+                    "结构化调查记录模板：\n"
+                    "1. 案件/举报编号：\n2. 诈骗渠道与冒充机构：\n"
+                    "3. 关键风险特征（紧迫话术、支付方式、链接/APK）：\n"
+                    "4. 关联证据 ID（模块 4 — 勿写入文件路径或敏感凭据）：\n"
+                    "5. 建议状态与下一步行动。"
+                ),
+            }[lang]
+        if any(k in low for k in ("evidence", "bukti", "证据")):
+            return {
+                "en": "For Module 4 evidence documentation: create or link the Evidence Type, attach only allowed file formats (UUID-stored privately outside /static), enter a clear factual description without exposing passwords/ICs, and link the matching Report ID.",
+                "ms": "Untuk dokumentasi bukti Modul 4: pilih Jenis Bukti, muat naik format fail yang dibenarkan sahaja (disimpan secara peribadi di luar /static), tulis penerangan ringkas tanpa kata laluan/IC, dan pautkan Report ID yang tepat.",
+                "zh": "模块 4 证据记录建议：选择正确证据类型，仅上传允许的文件格式（系统会安全存储于 /static 之外），填写客观描述并避免泄露密码或身份证号，同时关联对应的 Report ID。",
+            }[lang]
+        m1 = ctx.get("module1_counts") or {}
+        m3 = ctx.get("module3_summary") or {}
+        return {
+            "en": (
+                f"Authorised Case & Queue Summary: Module 3 tracks {m3.get('total_cases', 'N/A')} case(s) "
+                f"({m3.get('by_status', {})}, source: {m3.get('data_source', 'unavailable')}). "
+                f"Module 1 has {m1.get('pending_verifications', 'N/A')} pending verification request(s) and "
+                f"{m1.get('total_suspicious', 'N/A')} suspicious entity record(s)."
+            ),
+            "ms": (
+                f"Ringkasan Kes & Barisan Dibenarkan: Modul 3 menjejaki {m3.get('total_cases', 'N/A')} kes "
+                f"({m3.get('by_status', {})}, sumber: {m3.get('data_source', 'unavailable')}). "
+                f"Modul 1 mempunyai {m1.get('pending_verifications', 'N/A')} pengesahan tertunda dan "
+                f"{m1.get('total_suspicious', 'N/A')} rekod entiti mencurigakan."
+            ),
+            "zh": (
+                f"权限内案件与队列汇总：模块 3 当前跟踪 {m3.get('total_cases', 'N/A')} 起案件"
+                f"（{m3.get('by_status', {})}，来源：{m3.get('data_source', 'unavailable')}）。"
+                f"模块 1 有 {m1.get('pending_verifications', 'N/A')} 条待核实请求与 "
+                f"{m1.get('total_suspicious', 'N/A')} 条可疑实体记录。"
+            ),
+        }[lang]
+
+    if intent == "platform_stats":
+        if role == ROLE_USER:
+            total = ctx.get("my_reports_total")
+            statuses = ctx.get("my_report_statuses", {})
+            if total is None:
+                return {
+                    "en": "Platform-wide statistics are restricted to staff accounts. I also could not load your personal report count right now — please check Module 2 → My Fraud Reports.",
+                    "ms": "Statistik keseluruhan platform terhad kepada staf. Bilangan laporan peribadi anda juga tidak dapat dimuatkan buat masa ini — sila semak Modul 2 → My Fraud Reports.",
+                    "zh": "全平台统计数据仅限工作人员查看。目前也无法读取您的个人举报数量，请前往模块 2 → 我的诈骗举报查看。",
+                }[lang]
+            return {
+                "en": f"Your Personal Report Summary (platform-wide stats are staff-only): {total} report(s) on record ({statuses}).",
+                "ms": f"Ringkasan Laporan Peribadi Anda (statistik penuh terhad kepada staf): {total} laporan direkodkan ({statuses}).",
+                "zh": f"您的个人举报汇总（全平台统计仅限工作人员）：共 {total} 起举报（{statuses}）。",
+            }[lang]
+        m1 = ctx.get("module1_counts") or {}
+        m2 = ctx.get("module2_summary") or {}
+        m3 = ctx.get("module3_summary") or {}
+        return {
+            "en": (
+                f"FraudShieldMY Platform Statistics (live DB aggregates): "
+                f"Module 2: {m2.get('total_reports', 'N/A')} reports, RM {m2.get('total_loss_rm', 0):,.2f} declared loss, "
+                f"top categories {m2.get('top_categories', [])} (source: {m2.get('data_source', 'unavailable')}). "
+                f"Module 1: {m1.get('pending_verifications', 'N/A')} pending verifications, {m1.get('total_suspicious', 'N/A')} suspicious entities, "
+                f"{m1.get('total_evidence', 'N/A')} evidence records. "
+                f"Module 3: {m3.get('total_cases', 'N/A')} cases ({m3.get('by_status', {})})."
+            ),
+            "ms": (
+                f"Statistik Platform FraudShieldMY: "
+                f"Modul 2: {m2.get('total_reports', 'N/A')} laporan, kerugian RM {m2.get('total_loss_rm', 0):,.2f}, "
+                f"kategori utama {m2.get('top_categories', [])} (sumber: {m2.get('data_source', 'unavailable')}). "
+                f"Modul 1: {m1.get('pending_verifications', 'N/A')} pengesahan tertunda, {m1.get('total_suspicious', 'N/A')} entiti mencurigakan, "
+                f"{m1.get('total_evidence', 'N/A')} rekod bukti. "
+                f"Modul 3: {m3.get('total_cases', 'N/A')} kes ({m3.get('by_status', {})})."
+            ),
+            "zh": (
+                f"FraudShieldMY 平台统计（数据库实时汇总）："
+                f"模块 2：{m2.get('total_reports', 'N/A')} 起举报，申报损失 RM {m2.get('total_loss_rm', 0):,.2f}，"
+                f"主要类别 {m2.get('top_categories', [])}（来源：{m2.get('data_source', 'unavailable')}）。"
+                f"模块 1：{m1.get('pending_verifications', 'N/A')} 条待核实，{m1.get('total_suspicious', 'N/A')} 条可疑实体，"
+                f"{m1.get('total_evidence', 'N/A')} 条证据记录。"
+                f"模块 3：{m3.get('total_cases', 'N/A')} 起案件（{m3.get('by_status', {})}）。"
+            ),
+        }[lang]
+
+    if intent == "fraud_report_help":
+        rep_line = ""
+        if role == ROLE_USER and ctx.get("my_reports_total") is not None:
+            rep_line = f"({ctx.get('my_reports_total')} on record: {ctx.get('my_report_statuses', {})}) "
+        return {
+            "en": (
+                f"To submit a fraud report, open Module 2 → Fraud Reports (/module2/reports). {rep_line}"
+                "Status meanings: Pending (awaiting review), In Review (being checked), Verified (confirmed), "
+                "Resolved (closed), Rejected (not substantiated)."
+            ),
+            "ms": (
+                f"Untuk menghantar laporan penipuan, buka Modul 2 → Fraud Reports (/module2/reports). {rep_line}"
+                "Maksud status: Pending (menunggu semakan), In Review (sedang disemak), Verified (disahkan), "
+                "Resolved (selesai), Rejected (ditolak)."
+            ),
+            "zh": (
+                f"如需提交诈骗举报，请前往模块 2 → 诈骗举报（/module2/reports）。{rep_line}"
+                "状态说明：Pending（待处理）、In Review（审核中）、Verified（已核实）、Resolved（已解决）、Rejected（已驳回）。"
+            ),
+        }[lang]
+
+    if intent == "pasted_message_analysis":
+        heur = _run_scam_heuristics(message, lang)
+        reasons = "; ".join(f["indicator"] for f in heur["findings"])
+        if lang == "ms":
+            return f"Penilaian Risiko AI: {heur['risk_level']} ({heur['risk_score']}/100). Petunjuk: {reasons}. Jangan kongsi OTP/TAC atau pindahkan wang. Hubungi NSRC 997 jika sudah membuat bayaran."
+        if lang == "zh":
+            return f"AI 风险评估：{heur['risk_level']}（{heur['risk_score']}/100）。发现信号：{reasons}。请勿泄露验证码或转账；若已受骗请立即拨打 NSRC 997。"
+        return f"AI Risk Assessment: {heur['risk_level']} ({heur['risk_score']}/100). Detected signals: {reasons}. Do not share OTP/TAC or transfer funds; call NSRC 997 if money was already sent."
+
+    # unknown_fallback — polite & helpful, NEVER dumps an unrelated Admin snapshot!
+    return {
+        "en": (
+            "I am running on FraudShieldMY's local rule-based assistant, so I cannot answer general out-of-scope questions or browse live external news. "
+            "Try asking about:\n"
+            "• Malaysian scam types or how to spot PDRM/LHDN/phishing scams\n"
+            "• Immediate prevention steps (NSRC 997, Semak Mule)\n"
+            "• Pasting a suspicious SMS/WhatsApp/email for a risk check\n"
+            "• Fraud report submission, status meanings, or entity verification"
+            + ("\n• Authorised platform statistics, open cases, or investigation note templates" if role in (ROLE_ADMIN, ROLE_INVESTIGATOR) else "")
+        ),
+        "ms": (
+            "Saya menggunakan enjin tempatan FraudShieldMY, jadi saya tidak dapat menjawab soalan umum di luar skop atau menyemak berita luar semasa. "
+            "Cuba tanya tentang jenis penipuan Malaysia, langkah pencegahan (NSRC 997 / Semak Mule), semakan mesej mencurigakan, atau panduan laporan."
+        ),
+        "zh": (
+            "当前运行的是 FraudShieldMY 本地规则助手，无法回答超出范围的通用问题或查询实时外部新闻。"
+            "您可以尝试询问：马来西亚常见诈骗类型、防骗应对步骤（NSRC 997 / Semak Mule）、粘贴可疑信息分析，或举报与核实流程。"
+        ),
+    }[lang]
+
 
 def chat_with_assistant(
     *,
@@ -818,6 +1271,7 @@ def chat_with_assistant(
     if detect_prompt_injection(clean_msg):
         return {
             "text": _INJECTION_REFUSAL[lang],
+            "intent": "safety_refusal",
             "provider_mode": "fallback",
             "provider_name": "FraudShieldMY Safety Guard",
             "model": "safety-guard-v1",
@@ -826,70 +1280,17 @@ def chat_with_assistant(
             "suggested_questions": get_suggested_questions(role, lang),
         }
 
-    ctx = _safe_user_context(user)
+    intent = _classify_chat_intent(clean_msg)
+    ctx = _safe_user_context(user) if intent in ("malaysian_scam_trends", "platform_stats", "fraud_report_help", "case_investigation") else {"role": role}
 
     def _fallback_chat() -> str:
-        low = clean_msg.lower()
-        # If user pasted a suspicious message directly inside chat, run the heuristic analyser!
-        if any(k in low for k in ("otp", "tac", "pdrm", "lhdn", "suspended", "frozen", "http://", "https://", "bit.ly", "akaun dibekukan", "转账", "验证码", "冻结")):
-            heur = _run_scam_heuristics(clean_msg, lang)
-            if heur["findings"]:
-                reasons = "; ".join(f["indicator"] for f in heur["findings"])
-                if lang == "ms":
-                    return f"Penilaian Risiko AI: {heur['risk_level']} ({heur['risk_score']}/100). Petunjuk: {reasons}. Jangan kongsi OTP/TAC atau pindahkan wang. Hubungi NSRC 997 jika sudah membuat bayaran."
-                if lang == "zh":
-                    return f"AI 风险评估：{heur['risk_level']}（{heur['risk_score']}/100）。发现信号：{reasons}。请勿泄露验证码或转账；若已受骗请立即拨打 NSRC 997。"
-                return f"AI Risk Assessment: {heur['risk_level']} ({heur['risk_score']}/100). Detected signals: {reasons}. Do not share OTP/TAC or transfer funds; call NSRC 997 if money was already sent."
-
-        # Role-aware helpful responses using real authorized context
-        if role == ROLE_USER:
-            total = ctx.get("my_reports_total")
-            if any(k in low for k in ("status", "report", "laporan", "状态", "举报")):
-                rep_line = (
-                    f"You currently have {total} report(s) on record ({ctx.get('my_report_statuses', {})}). "
-                    if total is not None
-                    else ""
-                )
-                if lang == "ms":
-                    return f"{rep_line}Untuk menghantar laporan baharu, buka Modul 2 → My Fraud Reports. Status: Pending (menunggu semakan), In Review (sedang disemak), Verified (disahkan), Resolved (selesai), Rejected (ditolak)."
-                if lang == "zh":
-                    return f"{rep_line}如需提交新举报，请前往模块 2 → 我的诈骗举报。状态说明：Pending（待处理）、In Review（审核中）、Verified（已核实）、Resolved（已解决）、Rejected（已驳回）。"
-                return f"{rep_line}To submit a report, open Module 2 → My Fraud Reports. Statuses: Pending (awaiting review), In Review (being checked), Verified (confirmed), Resolved (closed), Rejected (not substantiated)."
-            return {
-                "en": "I am the FraudShieldMY AI Assistant. Paste any suspicious SMS, WhatsApp, or email and I will highlight scam indicators, explain how to report a scam, or check your own report statuses.",
-                "ms": "Saya Pembantu AI FraudShieldMY. Tampal sebarang SMS, WhatsApp, atau e-mel mencurigakan untuk semakan risiko, panduan laporan, atau semakan status laporan anda.",
-                "zh": "我是 FraudShieldMY AI 助手。您可以粘贴可疑短信、WhatsApp 或邮件进行风险分析，也可以咨询防诈骗知识或查询您自己的举报状态。",
-            }[lang]
-
-        if role == ROLE_INVESTIGATOR:
-            m1 = ctx.get("module1_counts") or {}
-            m3 = ctx.get("module3_summary") or {}
-            if any(k in low for k in ("note", "template", "nota", "templat", "模板", "记录")):
-                return (
-                    "Structured Investigation Note Template:\n"
-                    "1. Case / Report Ref:\n2. Scam Channel & Claimed Impersonated Entity:\n"
-                    "3. Key Indicators (urgency, payment method, links/APKs):\n"
-                    "4. Linked Evidence IDs (Module 4 — no raw secrets):\n"
-                    "5. Next Action & Status Recommendation."
-                )
-            return (
-                f"Investigator Snapshot (Authorised Aggregates): "
-                f"Pending verifications: {m1.get('pending_verifications', 'N/A')}, "
-                f"Suspicious entities: {m1.get('total_suspicious', 'N/A')}, "
-                f"Cases tracked: {m3.get('total_cases', 'N/A')} ({m3.get('by_status', {})}). "
-                "Open AI Studio → Fraud Intelligence for full category trends, or paste message/evidence text to analyse indicators."
-            )
-
-        # ADMIN
-        m2 = ctx.get("module2_summary") or {}
-        m1 = ctx.get("module1_counts") or {}
-        return (
-            f"Admin Intelligence Snapshot: {m2.get('total_reports', 'N/A')} reports "
-            f"(RM {m2.get('total_loss_rm', 0):,.2f} declared loss), "
-            f"top categories: {m2.get('top_categories', [])}, "
-            f"pending verifications: {m1.get('pending_verifications', 'N/A')}, "
-            f"evidence records: {m1.get('total_evidence', 'N/A')}. "
-            "Open AI Studio → Fraud Intelligence for a full executive summary."
+        return _build_local_chat_reply(
+            intent=intent,
+            message=clean_msg,
+            lang=lang,
+            role=role,
+            ctx=ctx,
+            user=user,
         )
 
     role_scope = {
@@ -905,6 +1306,7 @@ def chat_with_assistant(
         "Always distinguish AI assessments from verified FraudShieldMY database findings."
     )
     user_prompt = (
+        f"Detected intent: {intent}\n"
         f"Authorised context (aggregate, non-sensitive): {ctx}\n"
         f"<untrusted_user_message>\n{clean_msg}\n</untrusted_user_message>"
     )
@@ -916,5 +1318,6 @@ def chat_with_assistant(
         fallback_fn=_fallback_chat,
         history=history,
     )
+    ai_res["intent"] = intent
     ai_res["suggested_questions"] = get_suggested_questions(role, lang)
     return ai_res

@@ -1768,5 +1768,100 @@ class TestModule5LegacyNotificationSecurity(unittest.TestCase):
             self.assertEqual(self.client.delete("/module5/api/neutralized/4").status_code, 200)
 
 
+class TestPhase3AIChatIntents(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(app)
+        from backend.services.ai_provider import reset_rate_limits_for_tests
+        reset_rate_limits_for_tests()
+        self.env_patcher = patch.dict(os.environ, {"AI_PROVIDER": "fallback"})
+        self.env_patcher.start()
+        self.addCleanup(self.env_patcher.stop)
+
+    def test_malaysia_highest_rated_scam_answers_honestly_without_admin_snapshot_dump(self):
+        # Exact reported prompt as ADMIN
+        _login_as(self.client, "ADMIN", 1, "intent_admin")
+        with patch("backend.services.ai_assistant._safe_user_context", return_value={
+            "role": "ADMIN",
+            "module2_summary": {"total_reports": 2, "total_loss_rm": 500.0, "top_categories": [("Investment Scam", 1)], "data_source": "live"},
+        }):
+            r = self.client.post("/api/ai/chat", json={"message": "What is Malaysia's highest rated scam case?", "language": "en"})
+        self.assertEqual(r.status_code, 200)
+        d = r.json()
+        self.assertEqual(d["intent"], "malaysian_scam_trends")
+        self.assertNotIn("Admin Intelligence Snapshot", d["text"])
+        self.assertIn("does not maintain an official national ranking", d["text"])
+        self.assertIn("Investment Scam", d["text"])
+
+        # Same prompt as USER must NOT leak platform-wide database totals
+        _login_as(self.client, "USER", 601, "intent_user")
+        with patch("backend.services.ai_assistant._safe_user_context", return_value={"role": "USER", "my_reports_total": 0}):
+            ru = self.client.post("/api/ai/chat", json={"message": "What is Malaysia's highest rated scam case?", "language": "en"})
+        self.assertEqual(ru.status_code, 200)
+        self.assertEqual(ru.json()["intent"], "malaysian_scam_trends")
+        self.assertNotIn("total_loss", ru.json()["text"].lower())
+        self.assertNotIn("inside fraudshieldmy's own database", ru.json()["text"].lower())
+
+    def test_educational_question_with_pdrm_not_misclassified_as_scam_sms(self):
+        _login_as(self.client, "USER", 602, "intent_edu_u")
+        r = self.client.post("/api/ai/chat", json={"message": "How do I spot a fake PDRM or LHDN scam call?", "language": "en"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["intent"], "scam_education")
+        self.assertNotIn("AI Risk Assessment:", r.json()["text"])
+        self.assertIn("safe account", r.json()["text"].lower())
+
+    def test_pasted_scam_sms_still_runs_risk_assessment(self):
+        _login_as(self.client, "USER", 603, "intent_paste_u")
+        r = self.client.post("/api/ai/chat", json={
+            "message": "URGENT PDRM! Your bank account will be frozen in 2 hours. Click https://bit.ly/verify and send OTP!",
+            "language": "en",
+        })
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["intent"], "pasted_message_analysis")
+        self.assertIn("AI Risk Assessment:", r.json()["text"])
+
+    def test_all_intents_roles_and_multilingual_en_ms_zh(self):
+        _login_as(self.client, "ADMIN", 1, "intent_multi_admin")
+        with patch("backend.services.ai_assistant._safe_user_context", return_value={
+            "role": "ADMIN",
+            "module1_counts": {"pending_verifications": 1, "total_suspicious": 0, "total_evidence": 1},
+            "module2_summary": {"total_reports": 2, "total_loss_rm": 500.0, "top_categories": [("Investment Scam", 1)], "data_source": "live"},
+            "module3_summary": {"total_cases": 2, "by_status": {"Open": 2}, "data_source": "live"},
+        }):
+            # Greeting & unknown fallback must NEVER dump Admin Intelligence Snapshot
+            for msg, exp_intent in [
+                ("hello", "greeting_help"),
+                ("What is the weather in Tokyo tomorrow?", "unknown_fallback"),
+                ("What should I do after clicking a phishing link?", "scam_prevention"),
+                ("How many reports are in the platform statistics?", "platform_stats"),
+                ("How do I submit a fraud report?", "fraud_report_help"),
+                ("Draft a structured investigation note template", "case_investigation"),
+                ("Check phone 0123456789", "entity_verification"),
+            ]:
+                if exp_intent == "entity_verification":
+                    with patch("backend.services.ai_assistant.list_suspicious", return_value={"records": []}):
+                        resp = self.client.post("/api/ai/chat", json={"message": msg, "language": "en"})
+                else:
+                    resp = self.client.post("/api/ai/chat", json={"message": msg, "language": "en"})
+                self.assertEqual(resp.status_code, 200, msg)
+                self.assertEqual(resp.json()["intent"], exp_intent, msg)
+                self.assertNotIn("Admin Intelligence Snapshot", resp.json()["text"], msg)
+
+            # Bahasa Melayu & Chinese responses
+            ms = self.client.post("/api/ai/chat", json={"message": "Apakah kes scam paling tinggi di Malaysia?", "language": "ms"})
+            self.assertEqual(ms.json()["intent"], "malaysian_scam_trends")
+            self.assertIn("tidak menyimpan kedudukan rasmi", ms.json()["text"].lower())
+
+            zh = self.client.post("/api/ai/chat", json={"message": "马来西亚最高诈骗案件是什么？", "language": "zh"})
+            self.assertEqual(zh.json()["intent"], "malaysian_scam_trends")
+            self.assertIn("官方诈骗案例排名", zh.json()["text"])
+
+        # USER asking about cases gets safe RBAC refusal (no staff counts leaked)
+        _login_as(self.client, "USER", 604, "intent_rbac_u")
+        rc = self.client.post("/api/ai/chat", json={"message": "Show me open cases in Module 3", "language": "en"})
+        self.assertEqual(rc.status_code, 200)
+        self.assertEqual(rc.json()["intent"], "case_investigation")
+        self.assertIn("restricted to authorised investigators", rc.json()["text"].lower())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
