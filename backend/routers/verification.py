@@ -20,6 +20,10 @@ from backend.services.module1_service import (
     list_verification_requests,
     update_verification_request_record,
 )
+from backend.services.notification_events import (
+    notify_verification_request_created,
+    notify_verification_request_updated,
+)
 
 router = APIRouter(tags=["Verification Requests"])
 
@@ -90,12 +94,20 @@ def create_verification_request(
     user: dict = Depends(require_api_auth),
 ):
     result = create_verification_request_record(payload.model_dump(), acting_user=user)
+    rec = result.get("record") or {}
     if user["role"] == ROLE_USER:
         ids = list(request.session.get("submitted_request_ids", []))
-        new_id = result["record"]["request_id"]
+        new_id = rec["request_id"]
         if new_id not in ids:
             ids.append(new_id)
         request.session["submitted_request_ids"] = ids[-50:]
+    if rec.get("request_id"):
+        notify_verification_request_created(
+            request_id=int(rec["request_id"]),
+            report_id=rec.get("report_id"),
+            assigned_staff_id=rec.get("staff_id"),
+            acting_user=user,
+        )
     return result
 
 
@@ -105,10 +117,18 @@ def update_verification_request(
     payload: VerificationRequestUpdate,
     user: dict = Depends(require_api_roles(ROLE_ADMIN, ROLE_INVESTIGATOR)),
 ):
-    return update_verification_request_record(
+    result = update_verification_request_record(
         request_id,
         payload.model_dump(exclude_unset=True),
     )
+    rec = result.get("record") or {}
+    notify_verification_request_updated(
+        request_id=request_id,
+        report_id=rec.get("report_id"),
+        new_status=rec.get("request_status"),
+        staff_id=rec.get("staff_id"),
+    )
+    return result
 
 
 @router.delete("/verification-requests/{request_id}")

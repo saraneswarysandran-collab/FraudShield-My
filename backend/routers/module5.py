@@ -34,6 +34,7 @@ from backend.services.module5_adapter import (
     create_neutralized, list_neutralized, get_neutralized,
     update_neutralized, delete_neutralized,
 )
+from backend.services.notification_events import notify_module5_alert
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 templates = Jinja2Templates(
@@ -356,6 +357,13 @@ def create_notification_record(data: NotificationCreate, user: dict = admin_only
         result = create_notification(data.model_dump())
         if result is None:
             raise HTTPException(status_code=409, detail="Notification could not be created.")
+        if isinstance(result, dict) and result.get("notif_id"):
+            notify_module5_alert(
+                notif_id=int(result["notif_id"]),
+                report_id=result.get("reportid"),
+                notif_type=result.get("notif_type"),
+                staff_id=result.get("staffid"),
+            )
         return result
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))

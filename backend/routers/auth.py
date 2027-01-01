@@ -31,6 +31,7 @@ from backend.services.auth_service import (
     register_staff_account,
     update_own_profile,
 )
+from backend.services.notification_events import notify_user_registered
 from backend.services.password_reset_service import (
     consume_reset_token_and_update_password,
     request_password_reset,
@@ -245,13 +246,14 @@ def register_submit(
             password=password,
             confirm_password=confirm_password,
         )
-        register_public_user(
+        created_user = register_public_user(
             full_name=payload.full_name,
             username=payload.username,
             email=str(payload.email),
             password=payload.password,
             phone_number=payload.phone_number,
         )
+        notify_user_registered(created_user["user_id"])
         return RedirectResponse(url="/login?registered=1", status_code=303)
     except ValidationError as err:
         return _render_register(

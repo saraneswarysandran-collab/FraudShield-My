@@ -36,6 +36,7 @@ from backend.services.module4_service import (
     update_evidence_type_record,
 )
 from backend.services.mysql_report_check import validate_report_id
+from backend.services.notification_events import notify_evidence_event
 
 router = APIRouter(tags=["Evidence Management"])
 
@@ -138,7 +139,15 @@ def create_evidence(
     payload: EvidenceCreateRequest,
     user: dict = Depends(require_api_roles(ROLE_ADMIN, ROLE_INVESTIGATOR)),
 ):
-    return create_evidence_record(payload.model_dump(), stored_file_key=None)
+    result = create_evidence_record(payload.model_dump(), stored_file_key=None)
+    rec = result.get("record") or {}
+    if rec.get("evidence_id"):
+        notify_evidence_event(
+            evidence_id=int(rec["evidence_id"]),
+            report_id=rec.get("report_id"),
+            action="uploaded",
+        )
+    return result
 
 
 @router.post("/api/evidence/upload", status_code=201)
@@ -177,7 +186,15 @@ async def create_evidence_with_upload(
     if file and file.filename:
         stored_key = await save_evidence_file(file)
 
-    return create_evidence_record(validated.model_dump(), stored_file_key=stored_key)
+    result = create_evidence_record(validated.model_dump(), stored_file_key=stored_key)
+    rec = result.get("record") or {}
+    if rec.get("evidence_id"):
+        notify_evidence_event(
+            evidence_id=int(rec["evidence_id"]),
+            report_id=rec.get("report_id"),
+            action="uploaded",
+        )
+    return result
 
 
 @router.post("/api/evidence/{evidence_id}/file")
@@ -187,7 +204,14 @@ async def upload_evidence_attachment(
     user: dict = Depends(require_api_roles(ROLE_ADMIN, ROLE_INVESTIGATOR)),
 ):
     stored_key = await save_evidence_file(file)
-    return update_evidence_record(evidence_id, {}, new_file_key=stored_key)
+    result = update_evidence_record(evidence_id, {}, new_file_key=stored_key)
+    rec = result.get("record") or {}
+    notify_evidence_event(
+        evidence_id=evidence_id,
+        report_id=rec.get("report_id"),
+        action="updated",
+    )
+    return result
 
 
 @router.get("/api/evidence/{evidence_id}/download")
@@ -215,10 +239,17 @@ def update_evidence(
     payload: EvidenceUpdateRequest,
     user: dict = Depends(require_api_roles(ROLE_ADMIN, ROLE_INVESTIGATOR)),
 ):
-    return update_evidence_record(
+    result = update_evidence_record(
         evidence_id,
         payload.model_dump(exclude_unset=True),
     )
+    rec = result.get("record") or {}
+    notify_evidence_event(
+        evidence_id=evidence_id,
+        report_id=rec.get("report_id"),
+        action="updated",
+    )
+    return result
 
 
 @router.delete("/evidence/{evidence_id}")
@@ -226,4 +257,16 @@ def delete_evidence(
     evidence_id: int,
     user: dict = Depends(require_api_roles(ROLE_ADMIN, ROLE_INVESTIGATOR)),
 ):
-    return delete_evidence_record(evidence_id)
+    report_id = None
+    try:
+        existing = get_evidence_by_id(evidence_id)
+        report_id = existing.get("report_id")
+    except HTTPException:
+        pass
+    result = delete_evidence_record(evidence_id)
+    notify_evidence_event(
+        evidence_id=evidence_id,
+        report_id=report_id,
+        action="removed",
+    )
+    return result

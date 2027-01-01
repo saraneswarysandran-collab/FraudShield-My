@@ -1102,6 +1102,325 @@ td:first-child {
     text-decoration: none;
 }
 
+/* Stage 6D: Enhanced Notification Bell, Dropdown & Centre */
+.notif-bell-btn:focus-visible,
+.dropdown-header button:focus-visible,
+.dropdown-header a:focus-visible,
+.notif-item-link:focus-visible,
+.notif-mini-btn:focus-visible,
+.notif-tab:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+}
+
+.notif-dropdown-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 14px;
+    border-bottom: 1px solid #F1F5F9;
+    transition: background 0.15s ease;
+}
+
+.notif-dropdown-row:last-child {
+    border-bottom: none;
+}
+
+.notif-dropdown-row:hover {
+    background: #F8FAFC;
+}
+
+.notif-dropdown-row.unread {
+    background: #F0F7FF;
+}
+
+.notif-dropdown-row.priority-critical {
+    border-left: 3px solid #DC2626;
+}
+
+.notif-dropdown-row.priority-high {
+    border-left: 3px solid #D97706;
+}
+
+.notif-unread-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: #2563EB;
+    margin-top: 6px;
+    flex-shrink: 0;
+}
+
+.notif-unread-dot.read {
+    background: transparent;
+}
+
+.notif-item-link {
+    flex: 1;
+    min-width: 0;
+    text-decoration: none;
+    color: inherit;
+    display: block;
+}
+
+.notif-item-title-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 3px;
+}
+
+.notif-item-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #0F172A;
+    line-height: 1.35;
+}
+
+.notif-item-desc {
+    font-size: 12.5px;
+    color: #475569;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.notif-item-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 5px;
+    font-size: 11.5px;
+    color: #64748B;
+}
+
+.notif-mini-btn {
+    flex-shrink: 0;
+    border: 1px solid #CBD5E1;
+    background: #FFFFFF;
+    color: #1E293B;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 4px 8px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.notif-mini-btn:hover {
+    background: #EFF6FF;
+    border-color: #93C5FD;
+    color: #1D4ED8;
+}
+
+.notif-mini-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* Notification Centre Page */
+.notif-summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+.notif-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border-bottom: 1px solid var(--border);
+    padding: 0 4px;
+    margin-bottom: 16px;
+    overflow-x: auto;
+}
+
+.notif-tab {
+    appearance: none;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    padding: 10px 14px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: #475569;
+    cursor: pointer;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.notif-tab:hover {
+    color: #0F172A;
+}
+
+.notif-tab.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+}
+
+.notif-tab-count {
+    font-size: 11px;
+    font-weight: 700;
+    background: #E2E8F0;
+    color: #334155;
+    padding: 1px 7px;
+    border-radius: 999px;
+}
+
+.notif-tab.active .notif-tab-count {
+    background: #DBEAFE;
+    color: #1D4ED8;
+}
+
+.notif-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 16px;
+}
+
+.notif-toolbar .form-control {
+    height: 38px;
+    font-size: 13.5px;
+}
+
+.notif-search-wrap {
+    position: relative;
+    flex: 1 1 240px;
+    min-width: 190px;
+}
+
+.notif-list-container {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.notif-card {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 16px 18px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: #FFFFFF;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.notif-card:hover {
+    border-color: #CBD5E1;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+}
+
+.notif-card.unread {
+    background: #F0F7FF;
+    border-color: #BFDBFE;
+}
+
+.notif-card.priority-critical {
+    border-left: 4px solid #DC2626;
+}
+
+.notif-card.priority-high {
+    border-left: 4px solid #D97706;
+}
+
+.notif-card-main {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    flex: 1;
+    min-width: 0;
+}
+
+.notif-card-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.notif-card-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+}
+
+.notif-card-title {
+    font-size: 14.5px;
+    font-weight: 700;
+    color: #0F172A;
+    margin: 0;
+}
+
+.notif-card-message {
+    font-size: 13.5px;
+    color: #334155;
+    line-height: 1.5;
+    margin: 4px 0 8px;
+    word-break: break-word;
+}
+
+.notif-card-meta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    color: #64748B;
+}
+
+.notif-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+}
+
+.notif-tag {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #F1F5F9;
+    color: #475569;
+    border: 1px solid #E2E8F0;
+}
+
+@media (max-width: 640px) {
+    #notifDropdownPanel.dropdown-panel {
+        position: fixed;
+        top: 68px;
+        left: 12px;
+        right: 12px;
+        width: auto;
+        max-width: none;
+    }
+
+    .notif-card {
+        flex-direction: column;
+        padding: 14px;
+    }
+
+    .notif-card-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+}
+
 .profile-menu-item {
     display: flex;
     align-items: center;

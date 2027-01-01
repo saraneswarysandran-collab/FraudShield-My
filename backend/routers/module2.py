@@ -34,6 +34,10 @@ from backend.services.module2_adapter import (
     update_fraud_report_record,
     update_fraud_type_record,
 )
+from backend.services.notification_events import (
+    notify_fraud_report_created,
+    notify_fraud_report_status_changed,
+)
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 templates = Jinja2Templates(directory=str(BASE_DIR / "frontend" / "templates"))
@@ -219,7 +223,16 @@ def api_create_report(
             data["user_id"] = user["user_id"]
         if data.get("staff_id") is None:
             data["staff_id"] = user["user_id"]
-    return create_fraud_report_record(data)
+    result = create_fraud_report_record(data)
+    rep = result.get("report") or {}
+    if rep.get("report_id"):
+        notify_fraud_report_created(
+            report_id=int(rep["report_id"]),
+            owner_user_id=rep.get("user_id"),
+            loss_amount=rep.get("loss_amount", 0),
+            data_source=result.get("data_source", "live"),
+        )
+    return result
 
 
 @router.put("/module2/api/reports/{report_id}")
@@ -228,10 +241,18 @@ def api_update_report(
     payload: FraudReportUpdateRequest,
     user: dict = Depends(require_api_roles(ROLE_ADMIN, ROLE_INVESTIGATOR)),
 ):
-    return update_fraud_report_record(
-        report_id,
-        payload.model_dump(exclude_unset=True),
-    )
+    updates = payload.model_dump(exclude_unset=True)
+    result = update_fraud_report_record(report_id, updates)
+    rep = result.get("report") or {}
+    if updates.get("report_status") and rep.get("report_status"):
+        notify_fraud_report_status_changed(
+            report_id=report_id,
+            owner_user_id=rep.get("user_id"),
+            new_status=rep["report_status"],
+            assigned_staff_id=rep.get("staff_id"),
+            data_source=result.get("data_source", "live"),
+        )
+    return result
 
 
 @router.patch("/module2/api/reports/{report_id}/status")
@@ -240,10 +261,19 @@ def api_update_report_status(
     payload: FraudReportStatusRequest,
     user: dict = Depends(require_api_roles(ROLE_ADMIN, ROLE_INVESTIGATOR)),
 ):
-    return update_fraud_report_record(
+    result = update_fraud_report_record(
         report_id,
         {"report_status": payload.report_status, "staff_id": user["user_id"]},
     )
+    rep = result.get("report") or {}
+    notify_fraud_report_status_changed(
+        report_id=report_id,
+        owner_user_id=rep.get("user_id"),
+        new_status=payload.report_status,
+        assigned_staff_id=rep.get("staff_id"),
+        data_source=result.get("data_source", "live"),
+    )
+    return result
 
 
 @router.delete("/module2/api/reports/{report_id}")

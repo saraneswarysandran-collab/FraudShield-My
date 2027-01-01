@@ -1,0 +1,556 @@
+{% extends "base_app.html" %}
+{% set user_role = user.role if user else "USER" %}
+{% block breadcrumb %}Notifications{% endblock %}
+{% block page_title %}Notification Centre{% endblock %}
+{% block page_subtitle %}
+{% if user_role == "USER" %}
+Personal updates about your fraud reports and verification requests.
+{% elif user_role == "INVESTIGATOR" %}
+Your assigned cases, verification queues, and team investigation alerts. High and Critical priorities are highlighted.
+{% else %}
+System-wide, administrative, critical fraud alerts, and legacy notification records.
+{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="notif-summary-grid" role="region" aria-label="Notification summary">
+    <div class="stat-card">
+        <div class="stat-info">
+            <p>Unread Notifications</p>
+            <h2 id="notifUnreadTotal">—</h2>
+            <small>Needs your attention</small>
+        </div>
+        <div class="stat-icon blue" aria-hidden="true">
+            <i data-lucide="bell-ring"></i>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-info">
+            <p>Matching Records</p>
+            <h2 id="notifFilteredTotal">—</h2>
+            <small id="notifTotalLabel">Total in current view</small>
+        </div>
+        <div class="stat-icon teal" aria-hidden="true">
+            <i data-lucide="inbox"></i>
+        </div>
+    </div>
+
+    <div class="stat-card">
+        <div class="stat-info">
+            <p>Account Scope</p>
+            <h2 style="font-size:20px;">{{ user_role | title }}</h2>
+            <small>
+                {% if user_role == "USER" %}
+                    Personal updates only
+                {% elif user_role == "INVESTIGATOR" %}
+                    Private + authorised broadcasts
+                {% else %}
+                    Admin + ALL + legacy alerts
+                {% endif %}
+            </small>
+        </div>
+        <div class="stat-icon violet" aria-hidden="true">
+            <i data-lucide="shield-check"></i>
+        </div>
+    </div>
+</div>
+
+<section class="panel" aria-label="Notification list and filters">
+    <div class="panel-header" style="flex-wrap:wrap;gap:12px;">
+        <div>
+            <h3>
+                {% if user_role == "USER" %}
+                    Your Updates
+                {% elif user_role == "INVESTIGATOR" %}
+                    Investigation Alerts &amp; Assignments
+                {% else %}
+                    Administrative &amp; System Notifications
+                {% endif %}
+            </h3>
+            <p>
+                {% if user_role == "USER" %}
+                    Stay informed when your submitted reports or verification requests are updated.
+                {% elif user_role == "INVESTIGATOR" %}
+                    Filter by status, category, or priority to review urgent assignments first.
+                {% else %}
+                    Monitor critical fraud alerts, database health warnings, and legacy Module 5 records.
+                {% endif %}
+            </p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            {% if user_role in ["ADMIN", "INVESTIGATOR"] %}
+            <a href="/module5/notifications" class="btn btn-secondary btn-sm">
+                <i data-lucide="sliders-horizontal" aria-hidden="true"></i> Module 5 Alert Records
+            </a>
+            {% endif %}
+            <button type="button" class="btn btn-secondary btn-sm" id="btnRefreshNotifs">
+                <i data-lucide="refresh-cw" aria-hidden="true"></i> Refresh
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnMarkAllNotifsRead">
+                <i data-lucide="check-check" aria-hidden="true"></i> Mark All as Read
+            </button>
+        </div>
+    </div>
+
+    <!-- READ STATUS TABS -->
+    <div class="notif-tabs" role="tablist" aria-label="Filter notifications by read status">
+        <button type="button" class="notif-tab active" role="tab" id="tabAll" aria-selected="true" data-read-filter="all">
+            All
+        </button>
+        <button type="button" class="notif-tab" role="tab" id="tabUnread" aria-selected="false" data-read-filter="unread">
+            Unread
+            <span class="notif-tab-count" id="tabUnreadCount">0</span>
+        </button>
+        <button type="button" class="notif-tab" role="tab" id="tabRead" aria-selected="false" data-read-filter="read">
+            Read
+        </button>
+    </div>
+
+    <!-- SEARCH & FILTER TOOLBAR -->
+    <form class="notif-toolbar" id="notifFilterForm" role="search" aria-label="Search and filter notifications">
+        <div class="notif-search-wrap">
+            <label for="notifSearchInput" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Search notifications</label>
+            <input type="search" id="notifSearchInput" class="form-control" placeholder="Search title, message, or category..." maxlength="100">
+        </div>
+
+        <div>
+            <label for="notifCategoryFilter" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Filter by category</label>
+            <select id="notifCategoryFilter" class="form-control" aria-label="Filter by category">
+                <option value="">All Categories</option>
+                <option value="Report Submitted">Report Submitted</option>
+                <option value="Report Status">Report Status</option>
+                <option value="Info Requested">Info Requested</option>
+                <option value="Verification Submitted">Verification Submitted</option>
+                <option value="Verification Updated">Verification Updated</option>
+                <option value="Verification Assigned">Verification Assigned</option>
+                <option value="Case Assigned">Case Assigned</option>
+                <option value="Case Opened">Case Opened</option>
+                <option value="Case Status">Case Status</option>
+                <option value="Investigation Completed">Investigation Completed</option>
+                <option value="Evidence Update">Evidence Update</option>
+                <option value="High Risk Entity">High Risk Entity</option>
+                <option value="Confirmed Fraud Alert">Confirmed Fraud Alert</option>
+                <option value="System Alert">System Alert</option>
+                <option value="User Registered">User Registered</option>
+            </select>
+        </div>
+
+        <div>
+            <label for="notifPriorityFilter" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);">Filter by priority</label>
+            <select id="notifPriorityFilter" class="form-control" aria-label="Filter by priority">
+                <option value="">All Priorities</option>
+                <option value="Critical">Critical</option>
+                <option value="High">High</option>
+                <option value="Normal">Normal</option>
+                <option value="Low">Low</option>
+            </select>
+        </div>
+
+        <button type="submit" class="btn btn-secondary btn-sm">Apply</button>
+        <button type="button" class="btn btn-secondary btn-sm" id="btnClearNotifFilters">Clear</button>
+    </form>
+
+    <!-- NOTIFICATION CARDS -->
+    <div id="notifCenterList" class="notif-list-container" aria-live="polite">
+        <div class="loading-state"><div class="spinner" aria-hidden="true"></div>Loading notifications...</div>
+    </div>
+
+    <!-- PAGINATION -->
+    <div id="notifPagination" style="margin-top:16px;"></div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const PAGE_SIZE = 10;
+    const state = {
+        page: 1,
+        readFilter: "all", // "all" | "unread" | "read"
+        search: "",
+        category: "",
+        priority: "",
+        loading: false,
+    };
+
+    const el = {
+        unreadTotal: document.getElementById("notifUnreadTotal"),
+        filteredTotal: document.getElementById("notifFilteredTotal"),
+        tabUnreadCount: document.getElementById("tabUnreadCount"),
+        list: document.getElementById("notifCenterList"),
+        pagination: document.getElementById("notifPagination"),
+        searchInput: document.getElementById("notifSearchInput"),
+        categorySelect: document.getElementById("notifCategoryFilter"),
+        prioritySelect: document.getElementById("notifPriorityFilter"),
+        form: document.getElementById("notifFilterForm"),
+        clearBtn: document.getElementById("btnClearNotifFilters"),
+        refreshBtn: document.getElementById("btnRefreshNotifs"),
+        markAllBtn: document.getElementById("btnMarkAllNotifsRead"),
+        tabs: Array.from(document.querySelectorAll(".notif-tab")),
+    };
+
+    function clearEl(node) {
+        while (node && node.firstChild) {
+            node.removeChild(node.firstChild);
+        }
+    }
+
+    function addCategoryOptionIfMissing(categoryName) {
+        if (!categoryName || !el.categorySelect) return;
+        const exists = Array.from(el.categorySelect.options).some((opt) => opt.value === categoryName);
+        if (!exists) {
+            const opt = document.createElement("option");
+            opt.value = categoryName;
+            opt.textContent = categoryName;
+            el.categorySelect.appendChild(opt);
+        }
+    }
+
+    function renderLoading() {
+        clearEl(el.list);
+        const box = document.createElement("div");
+        box.className = "loading-state";
+        const spinner = document.createElement("div");
+        spinner.className = "spinner";
+        spinner.setAttribute("aria-hidden", "true");
+        box.appendChild(spinner);
+        box.appendChild(document.createTextNode("Loading notifications..."));
+        el.list.appendChild(box);
+    }
+
+    function renderEmpty() {
+        clearEl(el.list);
+        const box = document.createElement("div");
+        box.className = "empty-state";
+        const icon = document.createElement("i");
+        icon.setAttribute("data-lucide", "inbox");
+        icon.style.width = "28px";
+        icon.style.height = "28px";
+        icon.style.color = "#94A3B8";
+        box.appendChild(icon);
+
+        const h4 = document.createElement("h4");
+        h4.textContent =
+            state.readFilter === "unread"
+                ? "No unread notifications"
+                : state.search || state.category || state.priority
+                    ? "No matching notifications"
+                    : "No notifications yet";
+        box.appendChild(h4);
+
+        const p = document.createElement("p");
+        p.textContent =
+            state.readFilter === "unread"
+                ? "You are all caught up!"
+                : state.search || state.category || state.priority
+                    ? "Try adjusting your search or filter selections."
+                    : "Important alerts and updates for your account will appear here.";
+        box.appendChild(p);
+        el.list.appendChild(box);
+        FS.refreshIcons();
+    }
+
+    function renderError(message) {
+        clearEl(el.list);
+        const box = document.createElement("div");
+        box.className = "error-state";
+        box.setAttribute("role", "alert");
+
+        const h4 = document.createElement("h4");
+        h4.textContent = "Unable to load notifications";
+        box.appendChild(h4);
+
+        const p = document.createElement("p");
+        p.textContent = message || "The notification service is temporarily unavailable.";
+        box.appendChild(p);
+
+        const retryBtn = document.createElement("button");
+        retryBtn.type = "button";
+        retryBtn.className = "btn btn-secondary btn-sm";
+        retryBtn.style.marginTop = "10px";
+        retryBtn.textContent = "Try Again";
+        retryBtn.addEventListener("click", () => refreshAll());
+        box.appendChild(retryBtn);
+
+        el.list.appendChild(box);
+    }
+
+    function buildNotificationCard(item) {
+        const isUnread = !item.is_read;
+        const prioKey = String(item.priority || "Normal").toLowerCase();
+
+        const card = document.createElement("article");
+        card.className = `notif-card ${isUnread ? "unread" : "read"} priority-${prioKey}`;
+        card.dataset.notifId = String(item.notif_id);
+
+        const main = document.createElement("div");
+        main.className = "notif-card-main";
+
+        const dot = document.createElement("span");
+        dot.className = `notif-unread-dot ${isUnread ? "" : "read"}`;
+        dot.setAttribute("aria-hidden", "true");
+        main.appendChild(dot);
+
+        const body = document.createElement("div");
+        body.className = "notif-card-body";
+
+        const header = document.createElement("div");
+        header.className = "notif-card-header";
+
+        const title = document.createElement("h4");
+        title.className = "notif-card-title";
+        title.textContent = item.title || item.notif_type || "Notification";
+        header.appendChild(title);
+
+        header.appendChild(FS.createPriorityBadge(item.priority || "Normal"));
+
+        if (isUnread) {
+            const unreadTag = document.createElement("span");
+            unreadTag.className = "pill pill-blue";
+            unreadTag.textContent = "Unread";
+            header.appendChild(unreadTag);
+        }
+
+        if (item.notif_type) {
+            addCategoryOptionIfMissing(item.notif_type);
+            const catTag = document.createElement("span");
+            catTag.className = "notif-tag";
+            catTag.textContent = item.notif_type;
+            header.appendChild(catTag);
+        }
+
+        if (item.source_module) {
+            const srcTag = document.createElement("span");
+            srcTag.className = "notif-tag";
+            srcTag.textContent = item.source_module;
+            header.appendChild(srcTag);
+        }
+
+        if (item.recipient_role === null || item.recipient_role === undefined) {
+            const legacyTag = document.createElement("span");
+            legacyTag.className = "notif-tag";
+            legacyTag.textContent = "Legacy Record";
+            header.appendChild(legacyTag);
+        } else if (item.is_broadcast) {
+            const bcastTag = document.createElement("span");
+            bcastTag.className = "notif-tag";
+            bcastTag.textContent = "Broadcast";
+            header.appendChild(bcastTag);
+        }
+
+        body.appendChild(header);
+
+        const msg = document.createElement("p");
+        msg.className = "notif-card-message";
+        msg.textContent = item.message || "";
+        body.appendChild(msg);
+
+        const meta = document.createElement("div");
+        meta.className = "notif-card-meta";
+
+        const relTime = document.createElement("span");
+        relTime.textContent = `${FS.formatRelativeTime(item.created_at)} (${FS.formatDateTime(item.created_at)})`;
+        meta.appendChild(relTime);
+
+        if (item.reportid) {
+            const repSpan = document.createElement("span");
+            repSpan.textContent = `Report #${item.reportid}`;
+            meta.appendChild(repSpan);
+        }
+
+        body.appendChild(meta);
+        main.appendChild(body);
+        card.appendChild(main);
+
+        const actions = document.createElement("div");
+        actions.className = "notif-card-actions";
+
+        if (FS.isSafeInternalUrl(item.target_url)) {
+            const openLink = document.createElement("a");
+            openLink.className = "btn btn-secondary btn-sm";
+            openLink.href = item.target_url;
+            openLink.textContent = "Open";
+            actions.appendChild(openLink);
+        }
+
+        const toggleBtn = document.createElement("button");
+        toggleBtn.type = "button";
+        toggleBtn.className = isUnread ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm";
+        toggleBtn.textContent = isUnread ? "Mark Read" : "Mark Unread";
+        toggleBtn.setAttribute(
+            "aria-label",
+            `${isUnread ? "Mark as read" : "Mark as unread"}: ${item.title || item.notif_type || item.notif_id}`
+        );
+        toggleBtn.addEventListener("click", async () => {
+            const endpoint = isUnread
+                ? `/api/notifications/${encodeURIComponent(item.notif_id)}/read`
+                : `/api/notifications/${encodeURIComponent(item.notif_id)}/unread`;
+            toggleBtn.disabled = true;
+            try {
+                await FS.apiFetch(endpoint, { method: "POST" });
+                FS.toast(
+                    isUnread ? "Marked as read." : "Marked as unread.",
+                    "success"
+                );
+                document.dispatchEvent(new CustomEvent("fs:notifications-changed"));
+                await refreshAll();
+            } catch (err) {
+                toggleBtn.disabled = false;
+                FS.toast(err.message || "Unable to update notification.", "error");
+            }
+        });
+        actions.appendChild(toggleBtn);
+        card.appendChild(actions);
+
+        return card;
+    }
+
+    async function loadUnreadSummary() {
+        try {
+            const data = await FS.apiFetch("/api/notifications/unread-count");
+            const count = Number(data.unread_count || 0);
+            el.unreadTotal.textContent = String(count);
+            el.tabUnreadCount.textContent = count > 99 ? "99+" : String(count);
+            if (window.FSNotifications) {
+                window.FSNotifications.updateBadge(count);
+            }
+        } catch (_) {
+            el.unreadTotal.textContent = "—";
+        }
+    }
+
+    async function loadList() {
+        if (state.loading) return;
+        state.loading = true;
+        renderLoading();
+
+        const params = new URLSearchParams({
+            page: String(state.page),
+            page_size: String(PAGE_SIZE),
+        });
+        if (state.readFilter === "unread") params.set("is_read", "false");
+        else if (state.readFilter === "read") params.set("is_read", "true");
+        if (state.category) params.set("category", state.category);
+        if (state.priority) params.set("priority", state.priority);
+        if (state.search) params.set("search", state.search);
+
+        try {
+            const data = await FS.apiFetch(`/api/notifications?${params.toString()}`);
+            const rows = Array.isArray(data.notifications) ? data.notifications : [];
+            const total = Number(data.total || 0);
+            el.filteredTotal.textContent = String(total);
+
+            if (!rows.length) {
+                renderEmpty();
+                clearEl(el.pagination);
+                return;
+            }
+
+            clearEl(el.list);
+            rows.forEach((item) => el.list.appendChild(buildNotificationCard(item)));
+
+            FS.renderPagination(el.pagination, {
+                page: Number(data.page || state.page),
+                pageSize: Number(data.page_size || PAGE_SIZE),
+                total,
+                onPageChange: (nextPage) => {
+                    state.page = nextPage;
+                    loadList();
+                },
+            });
+        } catch (err) {
+            el.filteredTotal.textContent = "—";
+            clearEl(el.pagination);
+            renderError(err.message);
+        } finally {
+            state.loading = false;
+        }
+    }
+
+    async function refreshAll() {
+        await Promise.all([loadUnreadSummary(), loadList()]);
+    }
+
+    function setTab(filterKey) {
+        state.readFilter = filterKey;
+        state.page = 1;
+        el.tabs.forEach((tab) => {
+            const isActive = tab.dataset.readFilter === filterKey;
+            tab.classList.toggle("active", isActive);
+            tab.setAttribute("aria-selected", String(isActive));
+        });
+        loadList();
+    }
+
+    el.tabs.forEach((tab, idx) => {
+        tab.addEventListener("click", () => setTab(tab.dataset.readFilter));
+        tab.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowRight") {
+                e.preventDefault();
+                el.tabs[(idx + 1) % el.tabs.length].focus();
+            } else if (e.key === "ArrowLeft") {
+                e.preventDefault();
+                el.tabs[(idx - 1 + el.tabs.length) % el.tabs.length].focus();
+            }
+        });
+    });
+
+    el.form.addEventListener("submit", (e) => {
+        e.preventDefault();
+        state.search = el.searchInput.value.trim();
+        state.category = el.categorySelect.value;
+        state.priority = el.prioritySelect.value;
+        state.page = 1;
+        loadList();
+    });
+
+    el.categorySelect.addEventListener("change", () => {
+        state.category = el.categorySelect.value;
+        state.page = 1;
+        loadList();
+    });
+
+    el.prioritySelect.addEventListener("change", () => {
+        state.priority = el.prioritySelect.value;
+        state.page = 1;
+        loadList();
+    });
+
+    el.clearBtn.addEventListener("click", () => {
+        el.searchInput.value = "";
+        el.categorySelect.value = "";
+        el.prioritySelect.value = "";
+        state.search = "";
+        state.category = "";
+        state.priority = "";
+        state.page = 1;
+        loadList();
+    });
+
+    el.refreshBtn.addEventListener("click", () => refreshAll());
+
+    el.markAllBtn.addEventListener("click", async () => {
+        FS.setButtonLoading(el.markAllBtn, true, "Updating...");
+        try {
+            const res = await FS.apiFetch("/api/notifications/read-all", { method: "POST" });
+            const updated = Number(res.updated_count || 0);
+            FS.toast(
+                updated > 0
+                    ? `${updated} notification${updated === 1 ? "" : "s"} marked as read.`
+                    : "No unread notifications to mark.",
+                "success"
+            );
+            document.dispatchEvent(new CustomEvent("fs:notifications-changed"));
+            await refreshAll();
+        } catch (err) {
+            FS.toast(err.message || "Unable to mark all as read.", "error");
+        } finally {
+            FS.setButtonLoading(el.markAllBtn, false);
+        }
+    });
+
+    document.addEventListener("DOMContentLoaded", refreshAll);
+})();
+</script>
+{% endblock %}

@@ -45,6 +45,11 @@
                     <i data-lucide="layout-dashboard"></i>
                     <span>Dashboard</span>
                 </a>
+
+                <a href="/notifications" class="nav-item {% if active_page == 'notifications' %}active{% endif %}" {% if active_page == 'notifications' %}aria-current="page"{% endif %}>
+                    <i data-lucide="bell"></i>
+                    <span>Notifications</span>
+                </a>
             </div>
 
             {% if role == "ADMIN" %}
@@ -243,33 +248,25 @@
 
                 <div class="live-clock" id="liveClock"></div>
 
-                <!-- NOTIFICATION BELL -->
+                <!-- NOTIFICATION BELL (Unified 3-Role Notification System) -->
                 <div class="dropdown-wrap">
                     <button type="button" class="notif-bell-btn" id="notifBellBtn" data-dropdown-toggle aria-label="Notifications" aria-expanded="false" aria-controls="notifDropdownPanel">
-                        <i data-lucide="bell"></i>
+                        <i data-lucide="bell" aria-hidden="true"></i>
                         <span class="notif-count-badge" id="topbarNotifBadge" hidden>0</span>
                     </button>
-                    <div class="dropdown-panel" id="notifDropdownPanel" role="region" aria-label="Notifications panel">
+                    <div class="dropdown-panel" id="notifDropdownPanel" role="region" aria-label="Recent notifications">
                         <div class="dropdown-header">
                             <strong>Notifications</strong>
-                            {% if role in ["ADMIN", "INVESTIGATOR"] %}
-                                <a href="/module5/notifications">Manage all</a>
-                            {% endif %}
+                            <button type="button" id="notifDropdownMarkAllBtn" aria-label="Mark all notifications as read">Mark all read</button>
                         </div>
                         <div class="dropdown-list" id="topbarNotifList">
-                            {% if role in ["ADMIN", "INVESTIGATOR"] %}
-                                <div class="loading-state" style="padding:20px;"><div class="spinner"></div>Loading alerts...</div>
-                            {% else %}
-                                <div class="empty-state" style="padding:22px 16px;">
-                                    <p style="font-size:13px;">Personal report notifications will appear here once the approved notification update is applied.</p>
-                                </div>
-                            {% endif %}
+                            <div class="empty-state" style="padding:20px 16px;">
+                                <p style="font-size:13px;">Open to load your latest notifications.</p>
+                            </div>
                         </div>
-                        {% if role in ["ADMIN", "INVESTIGATOR"] %}
                         <div class="dropdown-footer">
-                            <a href="/module5/notifications">Open Notification Centre &rarr;</a>
+                            <a href="/notifications">View all notifications &rarr;</a>
                         </div>
-                        {% endif %}
                     </div>
                 </div>
 
@@ -307,47 +304,7 @@
 
 <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="false"></div>
 <script src="/static/js/main.js"></script>
-{% if role in ["ADMIN", "INVESTIGATOR"] %}
-<script>
-document.addEventListener("DOMContentLoaded", async () => {
-    const badge = document.getElementById("topbarNotifBadge");
-    const list = document.getElementById("topbarNotifList");
-    if (!badge || !list) return;
-    try {
-        const res = await fetch("/module5/api/notifications", { credentials: "same-origin" });
-        if (!res.ok) {
-            list.innerHTML = '<div class="empty-state" style="padding:20px 16px;">Unable to load alerts right now.</div>';
-            return;
-        }
-        const data = await res.json();
-        const unread = Number(data.unread_alerts || 0);
-        if (unread > 0) {
-            badge.textContent = unread > 99 ? "99+" : String(unread);
-            badge.hidden = false;
-        } else {
-            badge.hidden = true;
-        }
-        const items = (data.alerts || []).slice(0, 5);
-        if (!items.length) {
-            list.innerHTML = '<div class="empty-state" style="padding:22px 16px;">No notifications available.</div>';
-            return;
-        }
-        list.innerHTML = items.map(item => `
-            <a href="/module5/notifications" class="notif-dropdown-item ${String(item.status).toLowerCase() === 'unread' ? 'unread' : ''}">
-                <div class="notif-title">${FS.escapeHtml(item.notif_type || "Fraud Alert")}</div>
-                <div class="notif-desc">${FS.escapeHtml(item.description || "")}</div>
-                <div class="notif-meta">
-                    <span>Report #${FS.escapeHtml(item.report_id)}</span>
-                    <span>${FS.escapeHtml(item.date_created || "")}</span>
-                </div>
-            </a>
-        `).join("");
-    } catch (_) {
-        list.innerHTML = '<div class="empty-state" style="padding:20px 16px;">Notifications temporarily unavailable.</div>';
-    }
-});
-</script>
-{% endif %}
+<script src="/static/js/notifications.js"></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -61,6 +61,12 @@ class TestFraudShieldMY(unittest.TestCase):
 
     def setUp(self):
         self.client = TestClient(app)
+        notif_patcher = patch(
+            "backend.services.notification_events.emit_notification",
+            return_value={"created": False, "duplicate": False, "notification": None},
+        )
+        notif_patcher.start()
+        self.addCleanup(notif_patcher.stop)
 
     # ---- Public Pages & Auth Portals ----
 
@@ -815,6 +821,12 @@ class TestPhase2EModules235(unittest.TestCase):
 
     def setUp(self):
         self.client = TestClient(app)
+        notif_patcher = patch(
+            "backend.services.notification_events.emit_notification",
+            return_value={"created": False, "duplicate": False, "notification": None},
+        )
+        notif_patcher.start()
+        self.addCleanup(notif_patcher.stop)
 
     def test_module2_pages_and_rbac(self):
         _login_as(self.client, "USER", 77, "m2_user")
@@ -867,6 +879,531 @@ class TestPhase2EModules235(unittest.TestCase):
             self.client.post("/module3/api/investigators", json={"investigatorName": "A", "email": "a@example.my", "position": "Inv"}).status_code,
             403,
         )
+
+
+class TestStage6BNotifications(unittest.TestCase):
+
+    def setUp(self):
+        self.client = TestClient(app)
+        notif_patcher = patch(
+            "backend.services.notification_events.emit_notification",
+            return_value={"created": False, "duplicate": False, "notification": None},
+        )
+        notif_patcher.start()
+        self.addCleanup(notif_patcher.stop)
+
+    def _mock_pg_conn(self, fetchone_seq=None, fetchall_seq=None, rowcount=1):
+        """Create a lightweight fake psycopg connection & cursor."""
+        from unittest.mock import MagicMock
+        cur = MagicMock()
+        cur.description = [
+            ("notif_id",), ("staffid",), ("user_id",), ("recipient_role",),
+            ("is_broadcast",), ("reportid",), ("notif_type",), ("title",),
+            ("message",), ("priority",), ("target_url",), ("source_module",),
+            ("event_key",), ("is_read",), ("created_at",),
+            ("notification_status",), ("resolved_at",),
+        ]
+        if fetchone_seq is not None:
+            cur.fetchone.side_effect = list(fetchone_seq)
+        if fetchall_seq is not None:
+            cur.fetchall.side_effect = list(fetchall_seq)
+        cur.rowcount = rowcount
+        conn = MagicMock()
+        conn.cursor.return_value = cur
+        return conn, cur
+
+    def test_visibility_clauses_strict_isolation(self):
+        from backend.services.notification_service import _build_visibility_clause
+
+        # USER only sees own USER rows (never legacy, never broadcast)
+        u_sql, u_params = _build_visibility_clause({"role": "USER", "user_id": 12})
+        self.assertIn("recipient_role = 'USER'", u_sql)
+        self.assertIn("user_id = %s", u_sql)
+        self.assertIn("is_broadcast = FALSE", u_sql)
+        self.assertNotIn("IS NULL", u_sql)
+        self.assertEqual(u_params, (12,))
+
+        # INVESTIGATOR only sees own private staffid OR explicit broadcast (staffid IS NULL) OR ALL broadcast
+        i_sql, i_params = _build_visibility_clause({"role": "INVESTIGATOR", "user_id": 5})
+        self.assertIn("is_broadcast = FALSE AND staffid = %s", i_sql)
+        self.assertIn("is_broadcast = TRUE AND staffid IS NULL", i_sql)
+        self.assertIn("recipient_role = 'ALL' AND is_broadcast = TRUE", i_sql)
+        self.assertEqual(i_params, (5,))
+
+        # ADMIN sees ADMIN, ALL, and legacy (recipient_role IS NULL)
+        a_sql, a_params = _build_visibility_clause({"role": "ADMIN", "user_id": 1})
+        self.assertIn("recipient_role IN ('ADMIN', 'ALL')", a_sql)
+        self.assertIn("recipient_role IS NULL", a_sql)
+        self.assertEqual(a_params, ())
+
+        # Unknown role fails closed
+        bad_sql, _ = _build_visibility_clause({"role": "GUEST", "user_id": 1})
+        self.assertEqual(bad_sql, "FALSE")
+
+    def test_scope_integrity_and_validation_rejects_bad_inputs(self):
+        from backend.services.notification_service import (
+            build_event_key,
+            emit_notification,
+            validate_priority,
+            validate_recipient_scope,
+            validate_target_url,
+        )
+
+        # Recipient-scoped event keys distinguish USER vs ADMIN on same event
+        k_user = build_event_key("m2", 12, "submitted", "USER", 7)
+        k_admin = build_event_key("m2", 12, "submitted", "ADMIN", "all")
+        self.assertNotEqual(k_user, k_admin)
+
+        # Invalid target URLs rejected
+        for bad_url in ["//evil.com", "https://evil.com/x", "/\\evil.com", "/javascript:alert(1)", "module2/reports"]:
+            with self.assertRaises(ValueError, msg=f"Should reject {bad_url}"):
+                validate_target_url(bad_url)
+        self.assertEqual(validate_target_url("/module2/reports"), "/module2/reports")
+        self.assertIsNone(validate_target_url(None))
+
+        # Invalid priority rejected
+        with self.assertRaises(ValueError):
+            validate_priority("Urgent")
+
+        # Private investigator with NULL staffid rejected
+        with self.assertRaises(ValueError):
+            validate_recipient_scope("INVESTIGATOR", None, None, False)
+        # Broadcast investigator with non-NULL staffid rejected
+        with self.assertRaises(ValueError):
+            validate_recipient_scope("INVESTIGATOR", None, 3, True)
+        # USER without user_id or with broadcast rejected
+        with self.assertRaises(ValueError):
+            validate_recipient_scope("USER", None, None, False)
+        with self.assertRaises(ValueError):
+            validate_recipient_scope("USER", 7, None, True)
+        # ALL without broadcast rejected
+        with self.assertRaises(ValueError):
+            validate_recipient_scope("ALL", None, None, False)
+
+        # emit_notification raises ValueError on invalid priority / target_url
+        with self.assertRaises(ValueError):
+            emit_notification(recipient_role="ADMIN", notif_type="T", message="M", priority="BOGUS")
+        with self.assertRaises(ValueError):
+            emit_notification(recipient_role="ADMIN", notif_type="T", message="M", target_url="https://evil.example")
+
+    def test_emit_duplicate_event_key_and_pg_unavailable(self):
+        from backend.services.notification_service import emit_notification
+
+        # Duplicate event_key -> ON CONFLICT DO NOTHING returns fetchone() == None
+        conn, _ = self._mock_pg_conn(fetchone_seq=[None])
+        with patch("backend.services.notification_service.get_postgresql_connection", return_value=conn):
+            res = emit_notification(
+                recipient_role="ADMIN",
+                notif_type="New Report",
+                message="Duplicate test",
+                event_key="m2:report:1:submitted:ADMIN:all",
+            )
+        self.assertFalse(res["created"])
+        self.assertTrue(res["duplicate"])
+
+        # PostgreSQL unavailable -> non-blocking graceful dict (does not crash)
+        with patch("backend.services.notification_service.get_postgresql_connection", side_effect=RuntimeError("PG down")):
+            res_down = emit_notification(
+                recipient_role="ADMIN",
+                notif_type="New Report",
+                message="Outage test",
+                event_key="m2:report:2:submitted:ADMIN:all",
+            )
+        self.assertFalse(res_down["created"])
+        self.assertFalse(res_down["duplicate"])
+        self.assertIn("error", res_down)
+
+    def test_unified_notification_apis_auth_and_actions(self):
+        # Unauthenticated blocked
+        self.assertEqual(self.client.get("/notifications", follow_redirects=False).status_code, 303)
+        self.assertEqual(self.client.get("/api/notifications").status_code, 401)
+        self.assertEqual(self.client.get("/api/notifications/unread-count").status_code, 401)
+        self.assertEqual(self.client.post("/api/notifications/1/read").status_code, 401)
+        self.assertEqual(self.client.post("/api/notifications/1/unread").status_code, 401)
+        self.assertEqual(self.client.post("/api/notifications/read-all").status_code, 401)
+
+        _login_as(self.client, "USER", 77, "notif_u77")
+        self.assertEqual(self.client.get("/notifications").status_code, 200)
+
+        # Unread count
+        with patch("backend.routers.notifications.unread_count_for_user", return_value=3):
+            r = self.client.get("/api/notifications/unread-count")
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.json(), {"unread_count": 3})
+
+        # Foreign/missing notif returns generic 404 (no info leakage)
+        with patch("backend.routers.notifications.mark_read_for_user", return_value=None):
+            r404 = self.client.post("/api/notifications/999/read")
+            self.assertEqual(r404.status_code, 404)
+            self.assertEqual(r404.json()["detail"], "Notification not found.")
+
+        # Mark read & unread success
+        sample = {"notif_id": 50, "is_read": True}
+        with patch("backend.routers.notifications.mark_read_for_user", return_value=sample):
+            rr = self.client.post("/api/notifications/50/read")
+            self.assertEqual(rr.status_code, 200)
+            self.assertTrue(rr.json()["updated"])
+
+        with patch("backend.routers.notifications.mark_unread_for_user", return_value={"notif_id": 50, "is_read": False}):
+            ru = self.client.post("/api/notifications/50/unread")
+            self.assertEqual(ru.status_code, 200)
+            self.assertTrue(ru.json()["updated"])
+
+        # Mark all read
+        with patch("backend.routers.notifications.mark_all_read_for_user", return_value=4):
+            ra = self.client.post("/api/notifications/read-all")
+            self.assertEqual(ra.status_code, 200)
+            self.assertEqual(ra.json(), {"updated_count": 4})
+
+        # PostgreSQL unavailable returns clean HTTP 503
+        with patch("backend.services.notification_service.get_postgresql_connection", side_effect=RuntimeError("PG down")):
+            self.assertEqual(self.client.get("/api/notifications").status_code, 503)
+            self.assertEqual(self.client.get("/api/notifications/unread-count").status_code, 503)
+
+    def test_module5_legacy_apis_remain_compatible(self):
+        _login_as(self.client, "ADMIN", 1, "m5_compat_admin")
+        with patch("backend.routers.module5.list_notifications", return_value=[{"notif_id": 1, "recipient_role": None}]):
+            r = self.client.get("/module5/api/notification-records")
+            self.assertEqual(r.status_code, 200)
+            self.assertEqual(r.json()[0]["notif_id"], 1)
+
+
+class TestStage6CEvents(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(app)
+
+    def test_report_submission_and_status_multi_recipient_event_keys(self):
+        _login_as(self.client, "USER", 42, "s6c_user42")
+        emitted = []
+
+        def fake_emit(**kwargs):
+            emitted.append(kwargs)
+            return {"created": True, "duplicate": False, "notification": {"notif_id": len(emitted)}}
+
+        fake_created = {
+            "message": "Created",
+            "data_source": "live",
+            "report": {
+                "report_id": 901,
+                "user_id": 42,
+                "loss_amount": 15000.0,
+                "report_status": "Pending",
+            },
+        }
+        with patch("backend.routers.module2.create_fraud_report_record", return_value=fake_created), \
+             patch("backend.services.notification_events.emit_notification", side_effect=fake_emit):
+            resp = self.client.post("/module2/api/reports", json={
+                "fraud_type_id": 1,
+                "report_title": "High-value phishing transfer",
+                "incident_description": "High-value phishing transfer reported by citizen.",
+                "loss_amount": 15000.0,
+                "incident_date": "2026-12-01",
+            })
+        self.assertEqual(resp.status_code, 201)
+        self.assertEqual(len(emitted), 3)
+        roles = {e["recipient_role"] for e in emitted}
+        self.assertEqual(roles, {"USER", "INVESTIGATOR", "ADMIN"})
+        keys = {e["event_key"] for e in emitted}
+        self.assertEqual(len(keys), 3)
+        admin_ev = next(e for e in emitted if e["recipient_role"] == "ADMIN")
+        self.assertEqual(admin_ev["priority"], "High")
+        inv_ev = next(e for e in emitted if e["recipient_role"] == "INVESTIGATOR")
+        self.assertTrue(inv_ev["is_broadcast"])
+        self.assertIsNone(inv_ev.get("staffid"))
+
+        # Status change (as INVESTIGATOR) notifies USER + assigned INVESTIGATOR
+        emitted.clear()
+        _login_as(self.client, "INVESTIGATOR", 7, "s6c_inv7")
+        fake_updated = {
+            "message": "Updated",
+            "data_source": "live",
+            "report": {
+                "report_id": 901,
+                "user_id": 42,
+                "staff_id": 7,
+                "report_status": "Verified",
+            },
+        }
+        with patch("backend.routers.module2.update_fraud_report_record", return_value=fake_updated), \
+             patch("backend.services.notification_events.emit_notification", side_effect=fake_emit):
+            r_patch = self.client.patch("/module2/api/reports/901/status", json={"report_status": "Verified"})
+        self.assertEqual(r_patch.status_code, 200)
+        self.assertEqual({e["recipient_role"] for e in emitted}, {"USER", "INVESTIGATOR"})
+        user_ev = next(e for e in emitted if e["recipient_role"] == "USER")
+        self.assertEqual(user_ev["user_id"], 42)
+        self.assertEqual(user_ev["notif_type"], "Report Status")
+        self.assertEqual(user_ev["priority"], "High")
+
+        # Demo mode emits zero notifications
+        emitted.clear()
+        demo_res = {**fake_created, "data_source": "demo"}
+        with patch("backend.routers.module2.create_fraud_report_record", return_value=demo_res), \
+             patch("backend.services.notification_events.emit_notification", side_effect=fake_emit):
+            self.client.post("/module2/api/reports", json={
+                "fraud_type_id": 1,
+                "report_title": "Demo mode test report",
+                "incident_description": "Demo mode test report submission.",
+                "loss_amount": 500.0,
+                "incident_date": "2026-12-01",
+            })
+        self.assertEqual(emitted, [])
+
+    def test_verification_request_create_and_update_events(self):
+        emitted = []
+        _login_as(self.client, "USER", 19, "s6c_u19")
+        fake_vr = {
+            "message": "OK",
+            "record": {"request_id": 303, "report_id": 55, "staff_id": 8, "request_status": "PENDING"},
+        }
+        with patch("backend.routers.verification.create_verification_request_record", return_value=fake_vr), \
+             patch("backend.services.notification_events.emit_notification", side_effect=lambda **k: emitted.append(k)):
+            r = self.client.post("/verification-requests", json={"report_id": 55, "verification_notes": "Check bank acct"})
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual({e["recipient_role"] for e in emitted}, {"USER", "INVESTIGATOR", "ADMIN"})
+        inv_ev = next(e for e in emitted if e["recipient_role"] == "INVESTIGATOR")
+        self.assertEqual(inv_ev["staffid"], 8)
+        self.assertFalse(inv_ev["is_broadcast"])
+
+        # Escalated status update notifies resolved MySQL owner, staff, and ADMIN
+        emitted.clear()
+        _login_as(self.client, "ADMIN", 1, "s6c_admin1")
+        fake_vr_upd = {"message": "Updated", "record": {"request_id": 303, "report_id": 55, "staff_id": 8, "request_status": "REJECTED"}}
+        with patch("backend.routers.verification.update_verification_request_record", return_value=fake_vr_upd), \
+             patch("backend.services.notification_events.resolve_mysql_report_owner_id", return_value=19), \
+             patch("backend.services.notification_events.emit_notification", side_effect=lambda **k: emitted.append(k)):
+            ru = self.client.put("/verification-requests/303", json={"request_status": "REJECTED"})
+        self.assertEqual(ru.status_code, 200)
+        self.assertEqual({e["recipient_role"] for e in emitted}, {"USER", "INVESTIGATOR", "ADMIN"})
+
+    def test_case_assignment_email_resolution_and_broadcast_fallback(self):
+        emitted = []
+        _login_as(self.client, "ADMIN", 1, "s6c_admin_m3")
+        case_payload = {
+            "ReportID": 77,
+            "InvestigatorID": 5,
+            "caseTitle": "Macau Scam Ring",
+            "caseDescription": "Coordinated impersonation scam",
+            "caseStatus": "Open",
+            "investigationStartDate": "2026-12-01",
+        }
+        # Resolved to Oracle STAFF_ID=12 -> private investigator alert
+        with patch("backend.routers.module3.create_case_payload", return_value={"CaseID": 88, "message": "OK", "data_source": "live"}), \
+             patch("backend.services.notification_events.resolve_oracle_staff_for_sqlserver_investigator", return_value=12), \
+             patch("backend.services.notification_events.resolve_mysql_report_owner_id", return_value=21), \
+             patch("backend.services.notification_events.emit_notification", side_effect=lambda **k: emitted.append(k)):
+            r = self.client.post("/module3/api/cases", json=case_payload)
+        self.assertEqual(r.status_code, 201)
+        inv_ev = next(e for e in emitted if e["recipient_role"] == "INVESTIGATOR")
+        self.assertEqual(inv_ev["staffid"], 12)
+        self.assertFalse(inv_ev["is_broadcast"])
+        self.assertEqual(inv_ev["target_url"], "/module3/cases/88")
+
+        # Unmatched investigator -> explicit broadcast (is_broadcast=True, staffid=None)
+        emitted.clear()
+        with patch("backend.routers.module3.create_case_payload", return_value={"CaseID": 89, "message": "OK", "data_source": "live"}), \
+             patch("backend.services.notification_events.resolve_oracle_staff_for_sqlserver_investigator", return_value=None), \
+             patch("backend.services.notification_events.resolve_mysql_report_owner_id", return_value=None), \
+             patch("backend.services.notification_events.emit_notification", side_effect=lambda **k: emitted.append(k)):
+            r2 = self.client.post("/module3/api/cases", json=case_payload)
+        self.assertEqual(r2.status_code, 201)
+        inv_ev2 = next(e for e in emitted if e["recipient_role"] == "INVESTIGATOR")
+        self.assertTrue(inv_ev2["is_broadcast"])
+        self.assertIsNone(inv_ev2.get("staffid"))
+
+        # Case closed notifies USER, INVESTIGATOR, and ADMIN
+        emitted.clear()
+        with patch("backend.routers.module3.update_case_status_payload", return_value={"updated": True, "status": "Closed", "data_source": "live"}), \
+             patch("backend.routers.module3._lookup_case_refs", return_value=(77, 5)), \
+             patch("backend.services.notification_events.resolve_oracle_staff_for_sqlserver_investigator", return_value=12), \
+             patch("backend.services.notification_events.resolve_mysql_report_owner_id", return_value=21), \
+             patch("backend.services.notification_events.emit_notification", side_effect=lambda **k: emitted.append(k)):
+            rc = self.client.patch("/module3/api/cases/88/status", json={"caseStatus": "Closed"})
+        self.assertEqual(rc.status_code, 200)
+        self.assertEqual({e["recipient_role"] for e in emitted}, {"USER", "INVESTIGATOR", "ADMIN"})
+
+    def test_evidence_event_omits_sensitive_filename_and_description(self):
+        emitted = []
+        _login_as(self.client, "INVESTIGATOR", 3, "s6c_ev_inv")
+        secret_name = "Victim_MyKad_Scan_CONFIDENTIAL.pdf"
+        secret_desc = "IC 900101-14-5555 bank transfer slip"
+        fake_ev = {
+            "message": "Created",
+            "record": {
+                "evidence_id": 404,
+                "report_id": 77,
+                "evidence_name": secret_name,
+                "evidence_description": secret_desc,
+                "evidence_file_path": "/private/uploads/uuid_secret.pdf",
+            },
+        }
+        with patch("backend.routers.evidence.create_evidence_record", return_value=fake_ev), \
+             patch("backend.services.notification_events.resolve_mysql_report_owner_id", return_value=21), \
+             patch("backend.services.notification_events.emit_notification", side_effect=lambda **k: emitted.append(k)):
+            r = self.client.post("/evidence", json={
+                "evidence_type_id": 1,
+                "report_id": 77,
+                "evidence_name": secret_name,
+                "evidence_description": secret_desc,
+            })
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual({e["recipient_role"] for e in emitted}, {"INVESTIGATOR", "ADMIN", "USER"})
+        for e in emitted:
+            blob = f"{e.get('title', '')} {e.get('message', '')}"
+            self.assertNotIn(secret_name, blob)
+            self.assertNotIn(secret_desc, blob)
+            self.assertNotIn("uuid_secret.pdf", blob)
+            self.assertNotIn("/private/uploads", blob)
+
+    def test_high_risk_entity_and_module5_alert_filtering(self):
+        emitted = []
+        _login_as(self.client, "ADMIN", 1, "s6c_alert_admin")
+        # Low-risk suspicious entity -> no notification
+        low_res = {"record": {"suspicious_id": 10, "report_id": 5, "risk_level": "LOW", "suspicious_type": "PHONE"}}
+        with patch("backend.routers.suspicious.update_suspicious_record", return_value=low_res), \
+             patch("backend.services.notification_events.emit_notification", side_effect=lambda **k: emitted.append(k)):
+            self.client.put("/suspicious/10", json={"risk_level": "LOW"})
+        self.assertEqual(emitted, [])
+
+        # Critical suspicious entity -> ADMIN alert
+        crit_res = {"record": {"suspicious_id": 10, "report_id": 5, "risk_level": "CRITICAL", "suspicious_type": "BANK_ACCOUNT"}}
+        with patch("backend.routers.suspicious.update_suspicious_record", return_value=crit_res), \
+             patch("backend.services.notification_events.emit_notification", side_effect=lambda **k: emitted.append(k)):
+            self.client.put("/suspicious/10", json={"risk_level": "CRITICAL"})
+        self.assertEqual(len(emitted), 1)
+        self.assertEqual(emitted[0]["priority"], "Critical")
+
+        # Module 5 critical confirmed alert -> ADMIN + INVESTIGATOR + USER
+        emitted.clear()
+        m5_row = {"notif_id": 777, "reportid": 5, "notif_type": "Critical Confirmed Fraud", "staffid": 9}
+        with patch("backend.routers.module5.create_notification", return_value=m5_row), \
+             patch("backend.services.notification_events.resolve_mysql_report_owner_id", return_value=42), \
+             patch("backend.services.notification_events.emit_notification", side_effect=lambda **k: emitted.append(k)):
+            rm = self.client.post("/module5/api/notification-records", json={
+                "staffid": 9,
+                "reportid": 5,
+                "notif_type": "Critical Confirmed Fraud",
+                "message": "Confirmed syndicate account",
+            })
+        self.assertEqual(rm.status_code, 201)
+        self.assertEqual({e["recipient_role"] for e in emitted}, {"ADMIN", "INVESTIGATOR", "USER"})
+
+        # Routine non-alert Module 5 record -> no extra event emission
+        emitted.clear()
+        routine = {"notif_id": 778, "reportid": 5, "notif_type": "General Note", "staffid": 9}
+        with patch("backend.routers.module5.create_notification", return_value=routine), \
+             patch("backend.services.notification_events.emit_notification", side_effect=lambda **k: emitted.append(k)):
+            rm2 = self.client.post("/module5/api/notification-records", json={
+                "staffid": 9,
+                "reportid": 5,
+                "notif_type": "General Note",
+                "message": "Routine administrative note",
+            })
+        self.assertEqual(rm2.status_code, 201)
+        self.assertEqual(emitted, [])
+
+    def test_failed_operation_emits_nothing_and_pg_outage_is_non_blocking(self):
+        emitted = []
+        _login_as(self.client, "ADMIN", 1, "s6c_fail_admin")
+        # Validation failure -> HTTP 422, zero notifications
+        with patch("backend.services.notification_events.emit_notification", side_effect=lambda **k: emitted.append(k)):
+            bad = self.client.post("/module2/api/reports", json={"description": "too short"})
+        self.assertEqual(bad.status_code, 422)
+        self.assertEqual(emitted, [])
+
+        # PostgreSQL outage during emission -> primary create still returns HTTP 201
+        fake_created = {
+            "message": "Created",
+            "data_source": "live",
+            "report": {"report_id": 999, "user_id": 1, "loss_amount": 100.0, "report_status": "Pending"},
+        }
+        with patch("backend.routers.module2.create_fraud_report_record", return_value=fake_created), \
+             patch("backend.services.notification_service.get_postgresql_connection", side_effect=RuntimeError("PG offline")):
+            ok = self.client.post("/module2/api/reports", json={
+                "fraud_type_id": 1,
+                "report_title": "PG offline resilience test",
+                "incident_description": "Report succeeds even when PostgreSQL is offline.",
+                "loss_amount": 100.0,
+                "incident_date": "2026-12-01",
+            })
+        self.assertEqual(ok.status_code, 201)
+
+
+class TestStage6DUINotifications(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(app)
+        notif_patcher = patch(
+            "backend.services.notification_events.emit_notification",
+            return_value={"created": False, "duplicate": False, "notification": None},
+        )
+        notif_patcher.start()
+        self.addCleanup(notif_patcher.stop)
+
+    def test_notifications_js_asset_security_and_polling(self):
+        res = self.client.get("/static/js/notifications.js")
+        self.assertEqual(res.status_code, 200)
+        js = res.text
+        self.assertIn("POLL_INTERVAL_MS = 60000", js)
+        self.assertIn("visibilitychange", js)
+        self.assertIn("pollInFlight", js)
+        self.assertIn('"99+"', js)
+        self.assertIn("textContent", js)
+        self.assertNotIn("innerHTML", js)
+        self.assertIn("/api/notifications/unread-count", js)
+        self.assertIn("/api/notifications/read-all", js)
+
+    def test_bell_and_center_render_for_all_three_roles_without_duplicate_ids(self):
+        import re
+        from collections import Counter
+
+        cases = [
+            ("USER", 101, "Personal updates about your fraud reports", False),
+            ("INVESTIGATOR", 102, "Your assigned cases, verification queues", True),
+            ("ADMIN", 103, "System-wide, administrative, critical fraud alerts", True),
+        ]
+        for role, uid, expected_text, expects_m5_btn in cases:
+            _login_as(self.client, role, uid, f"s6d_{role.lower()}")
+            resp = self.client.get("/notifications")
+            self.assertEqual(resp.status_code, 200, f"Failed for {role}")
+            html = resp.text
+
+            # Global bell + unified dropdown + JS loaded
+            for marker in (
+                'id="notifBellBtn"',
+                'id="topbarNotifBadge"',
+                'id="notifDropdownPanel"',
+                'id="topbarNotifList"',
+                'id="notifDropdownMarkAllBtn"',
+                'src="/static/js/notifications.js"',
+                'href="/notifications"',
+                'id="notifCenterList"',
+                'id="btnMarkAllNotifsRead"',
+                'id="notifSearchInput"',
+                'id="notifCategoryFilter"',
+                'id="notifPriorityFilter"',
+                'id="notifPagination"',
+                expected_text,
+            ):
+                self.assertIn(marker, html, f"Missing {marker} for {role}")
+
+            # Zero innerHTML usage inside the Notification Centre template
+            self.assertNotIn("innerHTML", html)
+
+            # Role-specific UI link
+            if expects_m5_btn:
+                self.assertIn('href="/module5/notifications"', html)
+            else:
+                self.assertNotIn('href="/module5/notifications"', html)
+
+            # No duplicate HTML IDs anywhere on the page
+            ids = re.findall(r'\bid="([^"]+)"', html)
+            dupes = [k for k, v in Counter(ids).items() if v > 1]
+            self.assertEqual(dupes, [], f"Duplicate HTML IDs for {role}: {dupes}")
+
+    def test_old_module5_inline_bell_script_removed(self):
+        _login_as(self.client, "ADMIN", 1, "s6d_check_old_bell")
+        resp = self.client.get("/notifications")
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotIn('fetch("/module5/api/notifications"', resp.text)
 
 
 if __name__ == "__main__":

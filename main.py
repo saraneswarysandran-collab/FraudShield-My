@@ -19,11 +19,13 @@ from backend.routers import evidence as evidence_router
 from backend.routers import module3 as module3_router
 from backend.routers import module2 as module2_router
 from backend.routers import module5 as module5_router
+from backend.routers import notifications as notifications_router
 from backend.routers import pages as pages_router
 from backend.routers import staff as staff_router
 from backend.routers import suspicious as suspicious_router
 from backend.routers import users as users_router
 from backend.routers import verification as verification_router
+from backend.services.notification_events import notify_db_health_failure
 from database.oracle_connection import get_oracle_connection
 
 # ==========================================================
@@ -99,6 +101,7 @@ app.include_router(evidence_router.router)
 app.include_router(module2_router.router)
 app.include_router(module3_router.router)
 app.include_router(module5_router.router)
+app.include_router(notifications_router.router)
 
 
 
@@ -129,10 +132,13 @@ def all_databases_health():
                 "message": "Database connection successful",
             }
         except Exception as error:
+            err_type = type(error).__name__
             results[database_name] = {
                 "status": "Disconnected",
-                "message": f"Unable to connect ({type(error).__name__})",
+                "message": f"Unable to connect ({err_type})",
             }
+            if database_name != "PostgreSQL":
+                notify_db_health_failure(database_name, err_type)
         finally:
             if cursor:
                 try:

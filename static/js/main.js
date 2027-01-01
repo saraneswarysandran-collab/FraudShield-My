@@ -39,6 +39,47 @@ window.FS = (function () {
         }).format(parsed);
     }
 
+    function formatRelativeTime(value) {
+        if (!value) return "—";
+        const parsed = new Date(value);
+        if (Number.isNaN(parsed.getTime())) return String(value);
+        const diffSec = Math.floor((Date.now() - parsed.getTime()) / 1000);
+        if (diffSec < 45) return "Just now";
+        const diffMin = Math.floor(diffSec / 60);
+        if (diffMin < 60) return `${diffMin}m ago`;
+        const diffHr = Math.floor(diffMin / 60);
+        if (diffHr < 24) return `${diffHr}h ago`;
+        const diffDay = Math.floor(diffHr / 24);
+        if (diffDay < 7) return `${diffDay}d ago`;
+        return new Intl.DateTimeFormat("en-MY", {
+            dateStyle: "medium",
+            timeZone: "Asia/Kuala_Lumpur",
+        }).format(parsed);
+    }
+
+    function isSafeInternalUrl(url) {
+        if (!url || typeof url !== "string") return false;
+        const cleaned = url.trim();
+        if (!cleaned.startsWith("/") || cleaned.startsWith("//")) return false;
+        if (cleaned.includes("\\") || /[\r\n\0]/.test(cleaned)) return false;
+        const pathOnly = cleaned.split("?")[0].split("#")[0];
+        if (pathOnly.includes(":")) return false;
+        return true;
+    }
+
+    function createPriorityBadge(priority) {
+        const raw = String(priority || "Normal").trim();
+        const key = raw.toLowerCase();
+        const span = document.createElement("span");
+        let cls = "pill-blue";
+        if (key === "critical" || key === "high") cls = "pill-red";
+        else if (key === "low") cls = "pill-green";
+        else if (key === "normal") cls = "pill-slate";
+        span.className = `pill ${cls}`;
+        span.textContent = raw;
+        return span;
+    }
+
     function getToastContainer() {
         let container = document.getElementById("toastContainer");
         if (!container) {
@@ -518,6 +559,9 @@ window.FS = (function () {
         escapeHtml,
         formatDate,
         formatDateTime,
+        formatRelativeTime,
+        isSafeInternalUrl,
+        createPriorityBadge,
         toast,
         setButtonLoading,
         apiFetch,
