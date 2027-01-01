@@ -1411,6 +1411,9 @@ class TestPhase3AI(unittest.TestCase):
         self.client = TestClient(app)
         from backend.services.ai_provider import reset_rate_limits_for_tests
         reset_rate_limits_for_tests()
+        env_patcher = patch.dict(os.environ, {"AI_PROVIDER": "fallback"})
+        env_patcher.start()
+        self.addCleanup(env_patcher.stop)
         notif_patcher = patch(
             "backend.services.notification_events.emit_notification",
             return_value={"created": False, "duplicate": False, "notification": None},
@@ -1969,6 +1972,99 @@ class TestPhase3OllamaAndBugs(unittest.TestCase):
         self.assertIn("Macau Scam", ms.json()["text"])
         self.assertEqual(zh.status_code, 200)
         self.assertIn("Macau Scam", zh.json()["text"])
+
+    def test_p1_hybrid_routing_enforces_rm_and_rbac_without_calling_ollama(self):
+        with patch.dict(os.environ, {"AI_PROVIDER": "ollama", "OLLAMA_MODEL": "qwen2.5:1.5b"}):
+            # 1. ADMIN platform_stats uses deterministic DB response with RM (never calls Ollama)
+            _login_as(self.client, "ADMIN", 1, "hyb_admin")
+            with patch("backend.services.ai_assistant._safe_user_context", return_value={
+                "role": "ADMIN",
+                "module1_counts": {"pending_verifications": 1, "total_suspicious": 0, "total_evidence": 1},
+                "module2_summary": {"total_reports": 2, "total_loss_rm": 500.0, "top_categories": [("Online Shopping Scam", 1)], "data_source": "live"},
+                "module3_summary": {"total_cases": 2, "by_status": {"Open": 2}, "data_source": "live"},
+            }), patch("backend.services.ai_provider._call_ollama_chat", side_effect=AssertionError("Ollama must not be called for exact stats!")):
+                ra = self.client.post("/api/ai/chat", json={"message": "How many fraud reports are currently recorded?", "language": "en"})
+                rt = self.client.post("/api/ai/chat", json={"message": "What is Malaysia's highest rated scam case?", "language": "en"})
+            self.assertEqual(ra.status_code, 200)
+            self.assertEqual(ra.json()["provider_name"], "FraudShieldMY Verified Database Engine")
+            self.assertIn("RM 500.00", ra.json()["text"])
+            self.assertNotIn("$500", ra.json()["text"])
+            self.assertEqual(rt.status_code, 200)
+            self.assertIn("does not maintain an official national ranking", rt.json()["text"])
+            self.assertIn("RM 500.00", rt.json()["text"])
+
+            # 2. USER platform_stats & case_investigation never call Ollama or misstate scope
+            _login_as(self.client, "USER", 706, "hyb_user")
+            with patch("backend.services.ai_assistant._safe_user_context", return_value={
+                "role": "USER", "my_reports_total": 0, "my_report_statuses": {},
+            }), patch("backend.services.ai_provider._call_ollama_chat", side_effect=AssertionError("Ollama must not be called for USER RBAC stats!")):
+                ru = self.client.post("/api/ai/chat", json={"message": "How many total fraud reports exist across the entire platform?", "language": "en"})
+                rc = self.client.post("/api/ai/chat", json={"message": "How many open cases are in Module 3?", "language": "en"})
+            self.assertEqual(ru.status_code, 200)
+            self.assertIn("only your own submitted reports, not the platform total", ru.json()["text"].lower())
+            self.assertNotIn("RM 500.00", ru.json()["text"])
+            self.assertEqual(rc.status_code, 200)
+            self.assertIn("restricted to authorised investigators", rc.json()["text"].lower())
+
+            # 3. INVESTIGATOR exact case count uses deterministic DB response
+            _login_as(self.client, "INVESTIGATOR", 1, "hyb_inv")
+            with patch("backend.services.ai_assistant._safe_user_context", return_value={
+                "role": "INVESTIGATOR",
+                "module1_counts": {"pending_verifications": 1, "total_suspicious": 0},
+                "module3_summary": {"total_cases": 2, "by_status": {"Open": 2}, "data_source": "live"},
+            }), patch("backend.services.ai_provider._call_ollama_chat", side_effect=AssertionError("Ollama must not be called for exact case count!")):
+                ri = self.client.post("/api/ai/chat", json={"message": "Summarise the current Module 3 case count from our database.", "language": "en"})
+            self.assertEqual(ri.status_code, 200)
+            self.assertIn("2 case(s)", ri.json()["text"])
+
+            # 4. Inline chat entity lookup stays deterministic even when Ollama is configured
+            _login_as(self.client, "USER", 707, "hyb_ent_user")
+            with patch("backend.services.ai_assistant.list_suspicious", return_value={"records": []}), \
+                 patch("backend.services.ai_provider._call_ollama_chat", side_effect=AssertionError("Ollama must not be called for inline DB entity lookup!")):
+                re_res = self.client.post("/api/ai/chat", json={"message": "Check phone 0123456789", "language": "en"})
+            self.assertEqual(re_res.status_code, 200)
+            self.assertIn("no matching verified record", re_res.json()["text"].lower())
+
+            # 5. Open-ended Macau Scam education in EN & ZH STILL call Ollama with accurate grounding prompts
+            with patch("backend.services.ai_provider._call_ollama_chat", return_value="Mocked Macau Scam explanation.") as m_ol:
+                r_mac_en = self.client.post("/api/ai/chat", json={"message": "What is a Macau Scam in Malaysia?", "language": "en"})
+                r_mac_zh = self.client.post("/api/ai/chat", json={"message": "请用两句话说明什么是澳门骗局？", "language": "zh"})
+            self.assertEqual(r_mac_en.status_code, 200)
+            self.assertEqual(r_mac_en.json()["provider_mode"], "local_ollama")
+            self.assertEqual(r_mac_zh.status_code, 200)
+            self.assertEqual(r_mac_zh.json()["provider_mode"], "local_ollama")
+            sys_prompt_sent = m_ol.call_args_list[0][0][0]
+            self.assertIn("PDRM", sys_prompt_sent)
+            self.assertIn("safe account", sys_prompt_sent)
+            self.assertIn("RM X.XX", sys_prompt_sent)
+
+            # 6. Bahasa Melayu scam_education & scam_prevention route deterministically (no Indonesian drift)
+            with patch("backend.services.ai_provider._call_ollama_chat", side_effect=AssertionError("Ollama must not be called for BM scam education/prevention!")):
+                bm_edu = self.client.post("/api/ai/chat", json={"message": "Apakah itu Macau Scam di Malaysia?", "language": "ms"})
+                bm_phish = self.client.post("/api/ai/chat", json={"message": "Berikan 2 tip ringkas elak penipuan pancingan data di Malaysia.", "language": "ms"})
+                bm_prev = self.client.post("/api/ai/chat", json={"message": "Apa yang perlu saya lakukan selepas menekan pautan pancingan data?", "language": "ms"})
+                bm_nsrc = self.client.post("/api/ai/chat", json={"message": "Berikan panduan NSRC 997", "language": "ms"})
+            for resp, expected_intent, must_have in (
+                (bm_edu, "scam_education", "akaun selamat"),
+                (bm_phish, "scam_education", "pancingan data"),
+                (bm_prev, "scam_prevention", "NSRC"),
+                (bm_nsrc, "scam_prevention", "997"),
+            ):
+                self.assertEqual(resp.status_code, 200)
+                body = resp.json()
+                self.assertEqual(body["intent"], expected_intent)
+                self.assertEqual(body["provider_name"], "FraudShieldMY Malaysian Guidance Engine")
+                self.assertEqual(body["model"], "my-guidance-v1")
+                self.assertIn(must_have, body["text"])
+                for banned in ("uang", "mengecek", "transfer uang", "tautan", "surel"):
+                    self.assertNotIn(banned, body["text"].lower())
+
+            # 7. Open-ended Bahasa Melayu greeting/conversation STILL uses Ollama with BM prompt rule
+            with patch("backend.services.ai_provider._call_ollama_chat", return_value="Hai, ada apa yang boleh saya bantu?") as m_ol_ms:
+                r_ms_chat = self.client.post("/api/ai/chat", json={"message": "Hai", "language": "ms"})
+            self.assertEqual(r_ms_chat.status_code, 200)
+            self.assertEqual(r_ms_chat.json()["provider_mode"], "local_ollama")
+            self.assertIn("NOT Indonesian", m_ol_ms.call_args[0][0])
 
 
 if __name__ == "__main__":
